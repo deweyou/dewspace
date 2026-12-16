@@ -51,3 +51,6 @@
 "Google unavailable. Download English and Chinese in System Settings → General → Language & Region → Translation Languages." = "Google unavailable. Download English and Chinese in System Settings → General → Language & Region → Translation Languages.";
 "Translation failed. Press Return to retry." = "Translation failed. Press Return to retry.";
 "Google is rate limiting requests. Try later or download English and Chinese for Apple Translation in System Settings." = "Google is rate limiting requests. Try later or download English and Chinese for Apple Translation in System Settings.";
+"Read original aloud" = "Read original aloud";
+"Read translation aloud" = "Read translation aloud";
+"Stop reading" = "Stop reading";

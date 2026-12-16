@@ -172,3 +172,20 @@ private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {
     try await Translator.google(query, in: session)
   }
 }
+
+@Test func speechFollowsTranslationDirection() {
+  let english = TranslationQuery("The train leaves at nine.")
+  let chinese = TranslationQuery("火车九点出发。")
+  #expect(SpeechPart.original.language(for: english) == "en-US")
+  #expect(SpeechPart.translation.language(for: english) == "zh-CN")
+  #expect(SpeechPart.original.language(for: chinese) == "zh-CN")
+  #expect(SpeechPart.translation.language(for: chinese) == "en-US")
+}
+
+@MainActor @Test func unavailableSpeechDoesNotStartPlayback() {
+  let speech = TranslationSpeech()
+  speech.toggle(.original, query: TranslationQuery("  "), output: nil)
+  #expect(speech.playing == nil)
+  speech.toggle(.translation, query: TranslationQuery("Hello"), output: nil)
+  #expect(speech.playing == nil)
+}

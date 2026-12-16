@@ -138,7 +138,14 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   var showSettings: (() -> Void)?
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if translating, event.charactersIgnoringModifiers?.lowercased() == "s",
+      flags == .command || flags == [.command, .shift]
+    {
+      if !event.isARepeat { speak(flags.contains(.shift) ? .translation : .original) }
+      return true
+    }
+    if flags == .command {
       switch event.charactersIgnoringModifiers {
       case ",":
         showSettings?()
@@ -171,6 +178,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   let field = NSTextField()
   private let translate: (TranslationQuery) async throws -> TranslationState
   private let pasteboard: NSPasteboard
+  private let speech = TranslationSpeech()
+  private lazy var originalButton = NSHostingView(rootView: makeSpeechButton(.original))
   private var translating = false
   private(set) var translation = TranslationState.ready
   private var translationTask: Task<Void, Never>?
@@ -271,6 +280,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     canvas.addSubview(field)
     badge.isHidden = true
     canvas.addSubview(badge)
+    originalButton.isHidden = true
+    originalButton.autoresizingMask = [.minXMargin, .minYMargin]
+    canvas.addSubview(originalButton)
     monitor.onRunningPaths = { [weak self] paths in
       guard let self, paths != runningPaths else { return }
       runningPaths = paths
@@ -329,6 +341,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   override func orderOut(_ sender: Any?) {
     if translating {
+      speech.stop()
       translationTask?.cancel()
       translationTask = nil
       displayedQuery = ""
@@ -391,6 +404,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     history.stopBrowsing()
     let query = searchText
     if translating {
+      speech.stop()
       translationTask?.cancel()
       translationTask = nil
       translation = .ready
@@ -405,7 +419,24 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     }
   }
 
+  private func speak(_ part: SpeechPart) {
+    guard translating, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else {
+      return
+    }
+    speech.toggle(part, query: TranslationQuery(displayedQuery), output: translation.output)
+  }
+
+  private func makeSpeechButton(_ part: SpeechPart) -> SpeechButton {
+    SpeechButton(speech: speech, part: part, language: language) { [weak self] in
+      self?.speak(part)
+    }
+  }
+
   private func updateFieldLayout() {
+    originalButton.isHidden = !translating || displayedQuery.isEmpty
+    originalButton.rootView = makeSpeechButton(.original)
+    originalButton.frame = NSRect(
+      x: canvas.bounds.width - 50, y: (header - 32) / 2, width: 32, height: 32)
     mark.isHidden = translating
     badge.isHidden = !translating
     badge.rootView = TranslationBadge(language: language)
@@ -413,7 +444,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     badge.frame = NSRect(
       x: 18, y: (header - size.height) / 2, width: size.width, height: size.height)
     let x = translating ? badge.frame.maxX + 10 : 64
-    field.frame.size.width = canvas.bounds.width - x - 28
+    field.frame.size.width = canvas.bounds.width - x - (translating ? 58 : 28)
     field.frame.origin.x = x
     field.placeholderString = language.text(translating ? "Enter text to translate" : "Search")
   }
@@ -475,16 +506,17 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   private func render() {
     let empty = displayedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    originalButton.isHidden = !translating || empty
     let height: CGFloat
     if translating {
       switch translation {
       case .ready, .loading: height = 54
       case .translated(let text, _):
         let bounds = (text as NSString).boundingRect(
-          with: NSSize(width: max(1, frame.width - 60), height: 1000),
+          with: NSSize(width: max(1, frame.width - 104), height: 1000),
           options: [.usesLineFragmentOrigin, .usesFontLeading],
           attributes: [.font: NSFont.systemFont(ofSize: 20)])
-        height = min(240, max(96, ceil(bounds.height) + 70))
+        height = min(240, max(102, ceil(bounds.height) + 70))
       case .missingLanguages, .rateLimited, .failed: height = 118
       }
     } else {
@@ -510,7 +542,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       results = nil
       let view = TranslationView(
         query: TranslationQuery(displayedQuery), state: translation,
-        language: language
+        language: language, speechButton: makeSpeechButton(.translation)
       ) { [weak self] in self?.submitTranslation() }
       let host = NSHostingView(rootView: view)
       host.sizingOptions = []

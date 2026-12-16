@@ -16,17 +16,21 @@ struct TranslationView: View {
   let query: TranslationQuery
   let state: TranslationState
   let language: AppLanguage
+  let speechButton: SpeechButton
   let submit: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       switch state {
       case .translated(let text, _):
-        ScrollView {
-          Text(verbatim: text).font(.system(size: 20))
-            .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .top, spacing: 12) {
+          ScrollView {
+            Text(verbatim: text).font(.system(size: 20))
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .scrollBounceBehavior(.basedOnSize)
+          speechButton.padding(.trailing, -6).offset(y: -3)
         }
-        .scrollBounceBehavior(.basedOnSize)
       case .missingLanguages:
         Text(
           language.text(
