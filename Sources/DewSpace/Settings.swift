@@ -103,6 +103,7 @@ private struct SettingLabel: LabelStyle {
 }
 
 private struct SettingsForm: View {
+  @Environment(\.colorScheme) private var colorScheme
   let state: SettingsState
   @Bindable var display: DisplayPreferences
   let resize: () -> Void
@@ -118,10 +119,12 @@ private struct SettingsForm: View {
     }
     .ignoresSafeArea(.container, edges: .top)
     .background {
-      Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
-      LinearGradient(
-        colors: [.primary.opacity(0.09), .clear],
-        startPoint: .top, endPoint: .center
+      let dark = colorScheme == .dark
+      RadialGradient(
+        colors: dark
+          ? [Color(white: 0.185), Color(white: 0.095)]
+          : [Color(white: 1), Color(white: 0.975)],
+        center: .top, startRadius: 30, endRadius: 235
       )
       .ignoresSafeArea()
     }
@@ -178,6 +181,7 @@ private struct SettingsForm: View {
           Text("Press ⌘, in the launcher to open Settings.")
         }
       }
+
       Section {
         Picker(selection: $display.language) {
           Text("System").tag(AppLanguage.system)
