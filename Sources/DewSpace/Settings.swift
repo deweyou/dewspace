@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 310 + (selected == nil ? 0 : 86) + (hasHint ? 30 : 0)
+    return 326 + (selected == nil ? 0 : 96) + (hasHint ? 30 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -98,6 +98,7 @@ private struct SettingLabel: LabelStyle {
       configuration.icon.frame(width: 18).foregroundStyle(.secondary)
       configuration.title
     }
+    .frame(minHeight: 22)
   }
 }
 
@@ -107,10 +108,11 @@ private struct SettingsForm: View {
   let resize: () -> Void
 
   var body: some View {
-    VStack(spacing: 0) {
+    // The grouped form already includes a 20 pt top inset.
+    VStack(spacing: -20) {
       HStack(spacing: 9) {
         DewSpaceMark(size: 34, active: true, presentation: state.presentation)
-          .frame(width: 34, height: 68)
+          .frame(width: 34, height: 78)
         Text(verbatim: "DewSpace")
           .font(.system(size: 22, weight: .semibold, design: .rounded))
       }
@@ -195,14 +197,19 @@ private struct SettingsForm: View {
       }
       if state.selected != nil {
         Section {
-          Picker("App", selection: Binding(get: { state.selected }, set: state.select)) {
+          Picker(selection: Binding(get: { state.selected }, set: state.select)) {
             ForEach(state.apps) { app in
               Text(app.name).tag(Optional(app.id)).help(app.url.path)
             }
+          } label: {
+            Label("App", systemImage: "app")
           }
           TextField(
-            "Search aliases", text: Binding(get: { state.aliases }, set: state.saveAliases),
-            prompt: Text("Separate aliases with commas"))
+            text: Binding(get: { state.aliases }, set: state.saveAliases),
+            prompt: Text("Separate aliases with commas")
+          ) {
+            Label("Search aliases", systemImage: "tag")
+          }
         }
       }
     }
@@ -236,7 +243,7 @@ final class Settings: NSWindow {
     self.display = display
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 420, height: 310),
+      contentRect: NSRect(x: 0, y: 0, width: 420, height: state.contentHeight),
       styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     titleVisibility = .hidden
     titlebarAppearsTransparent = true
