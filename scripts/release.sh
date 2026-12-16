@@ -10,7 +10,43 @@ work=$(mktemp -d .build/release.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 out="$work/artifacts"
 mkdir "$out" "$work/disk"
+
+load_release_environment() {
+  local config="$HOME/.config/dewspace/release.plist"
+  if [[ -f "$config" ]]; then
+    CODESIGN_IDENTITY=${CODESIGN_IDENTITY:-$(plutil -extract CODESIGN_IDENTITY raw "$config")}
+    NOTARY_PROFILE=${NOTARY_PROFILE:-$(plutil -extract NOTARY_PROFILE raw "$config")}
+    SPARKLE_PUBLIC_KEY=${SPARKLE_PUBLIC_KEY:-$(plutil -extract SPARKLE_PUBLIC_KEY raw "$config")}
+  fi
+  : "${NOTARY_PROFILE:?}" "${SPARKLE_PUBLIC_KEY:?}" "${CODESIGN_IDENTITY:?}"
+  export CODESIGN_IDENTITY SPARKLE_PUBLIC_KEY
+  if [[ $CODESIGN_IDENTITY != "Developer ID Application: "* ]] ||
+    ! security find-identity -v -p codesigning | grep -F "\"$CODESIGN_IDENTITY\"" >/dev/null; then
+    echo "Developer ID Application identity unavailable" >&2
+    exit 1
+  fi
+  if [[ $("$tools/generate_keys" --account dewspace-website -p) != "$SPARKLE_PUBLIC_KEY" ]]; then
+    echo "DewSpace Sparkle key mismatch" >&2
+    exit 1
+  fi
+  signer=("$tools/sign_update" --account dewspace-website)
+}
+
 case "$1" in
+  preflight)
+    load_release_environment
+    # Exercise both private keys on a disposable executable, without packaging the app.
+    echo 'int main(void) { return 0; }' | xcrun clang -x c - -o "$work/probe"
+    codesign --options runtime --timestamp --sign "$CODESIGN_IDENTITY" "$work/probe"
+    codesign --verify --strict "$work/probe"
+    echo "Developer ID signing and timestamp verified"
+    signature=$("${signer[@]}" -p "$work/probe")
+    "${signer[@]}" --verify "$work/probe" "$signature"
+    echo "DewSpace Sparkle key and signature verified"
+    xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" --output-format json >/dev/null
+    echo "Apple notary credentials verified"
+    exit 0
+    ;;
   check)
     export CODESIGN_IDENTITY=-
     (umask 077; swift -e '
@@ -32,14 +68,7 @@ case "$1" in
       echo "Require a clean commit and unused release directory: $target" >&2
       exit 1
     fi
-    : "${NOTARY_PROFILE:?}" "${SPARKLE_PUBLIC_KEY:?}" "${CODESIGN_IDENTITY:?}"
-    [[ $CODESIGN_IDENTITY == "Developer ID Application: "* ]]
-    security find-identity -v -p codesigning | grep -F "\"$CODESIGN_IDENTITY\"" >/dev/null
-    if [[ $("$tools/generate_keys" --account dewspace-website -p) != "$SPARKLE_PUBLIC_KEY" ]]; then
-      echo "DewSpace Sparkle key mismatch" >&2
-      exit 1
-    fi
-    signer=("$tools/sign_update" --account dewspace-website)
+    load_release_environment
     git rev-parse HEAD > "$out/commit.txt"
     ;;
   *) exit 2 ;;

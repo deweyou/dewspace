@@ -1,4 +1,4 @@
-.PHONY: build run production test release-check release
+.PHONY: build run production test release-check release-preflight release
 build:
 	bash scripts/package.sh dev
 
@@ -14,6 +14,10 @@ test:
 
 release-check: test
 	bash scripts/release.sh check
+
+release-preflight:
+	swift package resolve
+	bash scripts/release.sh preflight
 
 release: test
 	bash scripts/release.sh release

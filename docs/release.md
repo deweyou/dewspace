@@ -24,7 +24,15 @@
 
 首次发布需在获得授权后准备 Developer ID Application 证书及私钥、notarytool 钥匙串配置和 DewSpace 专属 Sparkle 密钥。先运行 `swift build`，首次创建密钥用 `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account dewspace-website`。保管好私钥备份，将公钥固定在发布环境中。后续发布沿用同一密钥，勿临时生成或复用 DewShot 的账户。
 
-设置环境变量 `CODESIGN_IDENTITY`（完整证书名）、`NOTARY_PROFILE`（钥匙串配置名）、`SPARKLE_PUBLIC_KEY`（核准的 Base64 公钥）。不要把私钥或凭据写入 Git。
+`make release` 和 `make release-preflight` 从本机 `~/.config/dewspace/release.plist` 读取以下三个字符串，非空的同名环境变量优先。配置文件仅限当前用户读写（权限 600），证书私钥、更新私钥和 Apple 凭据保留在钥匙串。
+
+| 字段 | 内容 |
+| --- | --- |
+| `CODESIGN_IDENTITY` | 完整的 Developer ID Application 证书名，可与同一团队的其他应用共用 |
+| `NOTARY_PROFILE` | notarytool 钥匙串配置名，可复用同一团队的公证配置 |
+| `SPARKLE_PUBLIC_KEY` | DewSpace 专属的 Base64 公钥，与 `dewspace-website` 密钥配对 |
+
+运行 `make release-preflight` 检查环境。它使用真实签名身份给临时程序签名并请求时间戳，验证 Sparkle 签名，再通过 Apple 公证历史接口检查凭据。首次使用可能出现钥匙串授权提示。此命令不打包产品、不提交公证，也不发布版本。`make release-check` 仍使用临时密钥独立演练。
 
 获得签名和公证授权后执行 `make release`。脚本核对证书和公钥，签名应用及嵌套组件，提交应用和 DMG 到 Apple 公证，装订票据并执行 Gatekeeper 检查，最后签署更新包和更新源。产物保存在 `.build/releases/DewSpace-X.Y.Z-N-arm64/`，已有目录不会覆盖。公证失败时使用输出的提交 ID 查询 `xcrun notarytool log`。
 

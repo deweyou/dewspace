@@ -5,7 +5,7 @@ description: 在发布 Mac 上筹备、继续或验收 DewSpace 正式版发布�
 
 从仓库根目录按[发布手册](../../../docs/release.md)执行。先确认当前仓库和发布目标为 `deweyou/dewspace`。只做用户指定的阶段。调用 `$release` 本身不授权对外操作。沿用已有授权，缺少授权时在对应操作前说明范围并询问，等待期间继续独立检查。
 
-仅要求本地演练时，直接核对当前版本与日志，运行 `make release-check` 并报告结果。跳过版本改动、正式签名、公证和远端操作。
+仅要求配置或检查发布环境时，直接执行下文的发布 Mac 环境检查，保留已有配置和密钥。仅要求本地演练时，直接核对当前版本与日志，运行 `make release-check` 并报告结果。跳过版本改动、正式签名、公证和远端操作。
 
 ## 确认发布进度
 
@@ -18,7 +18,7 @@ description: 在发布 Mac 上筹备、继续或验收 DewSpace 正式版发布�
 1. 给出建议版本、构建号及实际中英文更新文案，明确相对[更新日志](../../../CHANGELOG.md)的变化。正式打包前取得文案确认。首版可复用现有候选段落，后续按手册递增版本和构建号。已打包候选的内容变化时递增构建号，文案变更时重新确认改动部分。
 2. 将确认的版本和文案同步到 Info.plist 与 CHANGELOG.md。设置页、Sparkle 和 GitHub 共用该段落。按[准备版本](../../../docs/release.md#准备版本)运行 `make release-check`，核对测试、DMG、ZIP、更新源和校验和。
 3. 在干净提交上记录出包 SHA。按仓库约定处理分支，获准后推送并按需创建或复用 Draft PR。若仓库配置了必需 CI，核对该 SHA 对应的结果。没有 CI 时明确记录本机验证范围。
-4. 核对[发布 Mac](../../../docs/release.md#发布-mac) 的 Developer ID、notarytool 配置与 DewSpace 专属 Sparkle 公钥。获得签名和提交 Apple 公证的授权后运行 `make release`。不得输出私钥或凭据。验证应用与 DMG 的公证回执、票据、Gatekeeper、校验和及更新签名。在可用的测试环境验收 DMG 安装、启动、版本、更新日志和检查更新。
+4. 在[发布 Mac](../../../docs/release.md#发布-mac) 运行 `make release-preflight`，验证 Developer ID、DewSpace 更新签名和 Apple 公证凭据。仅要求配置环境时，到此为止，不提交公证。获得签名和提交 Apple 公证的授权后运行 `make release`。不得输出私钥或凭据。验证应用与 DMG 的公证回执、票据、Gatekeeper、校验和及更新签名。在可用的测试环境验收 DMG 安装、启动、版本、更新日志和检查更新。
 
 ## 发布与验收
 
