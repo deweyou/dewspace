@@ -5,7 +5,7 @@ import Cocoa
   private let launcher = Launcher()
   private lazy var shortcut: GlobalShortcut = GlobalShortcut { [weak self] in
     guard let self else { return }
-    if settings.recording { settings.finishRecording() } else { toggle() }
+    if settings.recording { settings.finishRecording() } else { launcher.toggle() }
   }
   private lazy var settings: Settings = Settings(
     shortcut: shortcut, preferences: launcher.preferences, status: status, display: display)
@@ -43,9 +43,6 @@ import Cocoa
     launcher.setLanguage(language)
     let menu = NSMenu()
     menu.addItem(
-      withTitle: language.text("Search Apps"), action: #selector(toggle), keyEquivalent: ""
-    ).target = self
-    menu.addItem(
       withTitle: language.text("Settings…"), action: #selector(showSettings), keyEquivalent: ","
     ).target = self
     menu.addItem(.separator())
@@ -63,8 +60,6 @@ import Cocoa
       if settings?.isVisible == true { settings?.updateApps(apps) }
     }
   }
-
-  @objc private func toggle() { launcher.toggle() }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
