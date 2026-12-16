@@ -6,8 +6,9 @@ struct Shortcut: Codable, Equatable {
   let modifiers: UInt32
   let label: String
 
-  static let standard = Shortcut(
-    key: UInt32(kVK_Space), modifiers: UInt32(cmdKey | shiftKey), label: "⇧⌘Space")
+  static let standard = AppBuild.isDev
+    ? Shortcut(key: UInt32(kVK_Space), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧Space")
+    : Shortcut(key: UInt32(kVK_Space), modifiers: UInt32(cmdKey | shiftKey), label: "⇧⌘Space")
 
   static func recorded(_ event: NSEvent) -> Shortcut? {
     let flags = event.modifierFlags

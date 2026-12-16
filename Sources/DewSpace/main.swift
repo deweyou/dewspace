@@ -15,7 +15,9 @@ import Cocoa
     launcher.showSettings = { [weak self] in self?.showSettings() }
     status.button?.image = NSImage(named: "DewSpaceTemplate")
       ?? NSImage(systemSymbolName: "sparkle.magnifyingglass", accessibilityDescription: "DewSpace")
-    status.button?.setAccessibilityLabel("DewSpace")
+    status.button?.setAccessibilityLabel(AppBuild.name)
+    status.button?.toolTip = AppBuild.name
+    _ = AppBuild.updater
     display.onChange = { [weak self] in self?.refreshDisplay() }
     NotificationCenter.default.addObserver(
       self, selector: #selector(refreshDisplay),
@@ -47,7 +49,8 @@ import Cocoa
     ).target = self
     menu.addItem(.separator())
     menu.addItem(
-      withTitle: language.text("Quit DewSpace"), action: #selector(NSApplication.terminate(_:)),
+      withTitle: String(format: language.text("Quit %@"), AppBuild.name),
+      action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
     status.menu = menu
   }

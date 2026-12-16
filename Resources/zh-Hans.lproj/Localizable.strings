@@ -1,7 +1,7 @@
 "Search" = "搜索";
 "Settings…" = "设置…";
-"Quit DewSpace" = "退出 DewSpace";
-"DewSpace Settings" = "DewSpace 设置";
+"Quit %@" = "退出 %@";
+"%@ Settings" = "%@ 设置";
 "Running" = "运行中";
 "Loading apps…" = "正在加载应用…";
 "Couldn’t load apps. Reopen the launcher." = "未能读取应用，请重新唤起";
@@ -29,3 +29,7 @@
 "Couldn’t open %@." = "无法打开 %@。";
 "Open Settings" = "打开设置";
 "No commands found" = "未找到命令";
+"Release Notes" = "更新日志";
+"Check for Updates…" = "检查更新…";
+"View Releases" = "查看发布页";
+"Release notes unavailable." = "暂无更新日志。";

@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 288 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
+    return 322 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -194,6 +194,7 @@ private struct SettingsForm: View {
       }
     }
     .formStyle(.grouped)
+    .safeAreaInset(edge: .bottom, spacing: 0) { VersionFooter(language: state.language) }
     .scrollContentBackground(.hidden)
     .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
     .environment(\.locale, Locale(identifier: state.language.rawValue))
@@ -243,7 +244,7 @@ final class Settings: NSWindow {
 
   func refreshLanguage() {
     state.language = display.language.resolved()
-    title = state.language.text("DewSpace Settings")
+    title = String(format: state.language.text("%@ Settings"), AppBuild.name)
   }
 
   @objc private func syncLogin() {

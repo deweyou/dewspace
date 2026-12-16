@@ -1,7 +1,7 @@
 "Search" = "Search";
 "Settings…" = "Settings…";
-"Quit DewSpace" = "Quit DewSpace";
-"DewSpace Settings" = "DewSpace Settings";
+"Quit %@" = "Quit %@";
+"%@ Settings" = "%@ Settings";
 "Running" = "Running";
 "Loading apps…" = "Loading apps…";
 "Couldn’t load apps. Reopen the launcher." = "Couldn’t load apps. Reopen the launcher.";
@@ -29,3 +29,7 @@
 "Couldn’t open %@." = "Couldn’t open %@.";
 "Open Settings" = "Open Settings";
 "No commands found" = "No commands found";
+"Release Notes" = "Release Notes";
+"Check for Updates…" = "Check for Updates…";
+"View Releases" = "View Releases";
+"Release notes unavailable." = "Release notes unavailable.";
