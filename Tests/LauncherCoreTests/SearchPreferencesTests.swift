@@ -1,0 +1,30 @@
+import Foundation
+import Testing
+
+@testable import LauncherCore
+
+@MainActor @Test func aliasesAndLearningSurviveRestart() throws {
+  let suite = UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let prefs = SearchPreferences(defaults: defaults)
+  let apps = ["Calculator", "Google Chrome", "Camera"].map {
+    Application(url: URL(filePath: "/\($0).app"), name: $0)
+  }
+  let chrome = apps[1]
+  prefs.setAliases(" 浏览器，网页, 浏览器 ", for: chrome)
+  #expect(prefs.aliases(for: chrome) == ["浏览器", "网页"])
+  #expect(prefs.search("llq", in: apps).first?.id == chrome.id)
+  prefs.recordLaunch(chrome, query: "C")
+  #expect(prefs.search("c", in: apps).first?.name == "Calculator")
+  prefs.recordLaunch(chrome, query: " c ")
+  let restored = SearchPreferences(defaults: defaults)
+  #expect(restored.search("c", in: apps).first?.name == "Google Chrome")
+  #expect(restored.search("ca", in: apps).first?.name == "Calculator")
+  #expect(restored.search("浏览器", in: apps).first?.id == chrome.id)
+  restored.setAliases("c", for: apps[2])
+  #expect(restored.search("c", in: apps).first?.name == "Camera")
+  restored.setAliases("", for: chrome)
+  #expect(restored.search("浏览器", in: apps).isEmpty)
+  #expect(restored.search("c", in: [apps[0]]).first?.name == "Calculator")
+}

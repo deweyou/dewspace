@@ -126,7 +126,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private let canvas = GlassTint()
   private let resultTint = GlassTint()
   private var results: NSHostingView<Matches>?
-  private var apps: [Application] = []
+  let preferences = SearchPreferences()
+  var onIndexLoaded: (([Application]) -> Void)?
+  private(set) var apps: [Application] = []
   private var matches: [Application] = []
   private var selection = 0
   private var loaded = false
@@ -195,6 +197,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     Task {
       apps = await Task.detached(priority: .utility) { Application.installed() }.value
       loaded = true
+      onIndexLoaded?(apps)
       // Keep an existing selection stable until the next edit.
       if isVisible && matches.isEmpty { search() }
     }
@@ -235,7 +238,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   private func search() {
     selection = 0
-    matches = Application.search(field.stringValue, in: apps)
+    matches = preferences.search(field.stringValue, in: apps)
     render()
   }
 
@@ -290,10 +293,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private func launch(_ app: Application) {
+    let query = field.stringValue
     orderOut(nil)
     Task {
       do {
         _ = try await NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
+        preferences.recordLaunch(app, query: query)
       } catch {
         NSApp.activate()
         NSAlert(error: error).runModal()

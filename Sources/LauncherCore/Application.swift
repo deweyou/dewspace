@@ -13,10 +13,20 @@ public struct Application: Identifiable, Sendable {
   }
 
   public static func search(_ query: String, in apps: [Application]) -> [Application] {
+    search(query, in: apps, aliases: [:], preferred: nil)
+  }
+
+  static func search(
+    _ query: String, in apps: [Application], aliases: [String: [SearchKey]], preferred: String?
+  ) -> [Application] {
     let term = SearchKey.normalize(query)
     guard !term.isEmpty else { return [] }
     return apps.compactMap { app -> (Application, Int)? in
-      guard let rank = app.keys.compactMap({ $0.rank(term) }).min() else { return nil }
+      let custom = aliases[app.url.path] ?? []
+      if custom.contains(where: { $0.text == term }) { return (app, -2) }
+      guard let rank = (app.keys + custom).compactMap({ $0.rank(term) }).min() else { return nil }
+      if rank == 0 { return (app, -1) }
+      if app.url.path == preferred { return (app, 0) }
       return (app, rank)
     }.sorted { lhs, rhs in
       if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
