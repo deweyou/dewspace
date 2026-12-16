@@ -127,3 +127,48 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
     field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:)))
   #expect(exited)
 }
+
+private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard let url = request.url else { return }
+    let home = url.path == "/"
+    let status: Int
+    if home {
+      // A fresh session must not put the translation text in the homepage URL.
+      status = url.query == nil ? 429 : 400
+    } else {
+      status = url.path == "/translate_a/single" ? 200 : 404
+    }
+    let response = HTTPURLResponse(
+      url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(#"{"sentences":[{"trans":"你好"}]}"#.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
+}
+
+@Test func googleStartsAnAnonymousSessionOnlyWhenNeeded() async throws {
+  let configuration = URLSessionConfiguration.ephemeral
+  configuration.protocolClasses = [GoogleSessionStub.self]
+  let session = Session(configuration: configuration)
+  let query = TranslationQuery("Hello")
+  await #expect(throws: Translator.RateLimit.self) {
+    try await Translator.google(query, in: session)
+  }
+  let cookie = try #require(
+    HTTPCookie(properties: [
+      .name: "test", .value: "example", .domain: "translate.google.com", .path: "/",
+    ]))
+  let storage = try #require(session.session.configuration.httpCookieStorage)
+  storage.setCookie(cookie)
+  #expect(try await Translator.google(query, in: session) == "你好")
+  storage.deleteCookie(cookie)
+  await #expect(throws: Translator.RateLimit.self) {
+    try await Translator.google(query, in: session)
+  }
+}

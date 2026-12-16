@@ -36,12 +36,9 @@ struct TranslationQuery: Equatable {
       "client": "gtx", "dj": "1", "dt": "t", "ie": "UTF-8", "q": text,
       "sl": toEnglish ? "zh-CN" : "en", "tl": toEnglish ? "en" : "zh-CN",
     ]
-    let agent =
-      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_0) "
-      + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/77.0.3865.120 Safari/537.36"
     return session.request(
       "https://translate.google.com/translate_a/single", method: .get,
-      parameters: parameters, headers: ["User-Agent": agent],
+      parameters: parameters,
       requestModifier: { $0.timeoutInterval = 15 }
     ).validate(statusCode: 200..<300)
   }
@@ -72,12 +69,33 @@ enum Translator {
     return text
   }
 
+  // Keep the anonymous web session in memory, separate from other app traffic.
+  private static let googleSession = Session(configuration: .af.ephemeral)
+  private static let home = URL(string: "https://translate.google.com/")!
+
   static func google(_ query: TranslationQuery) async throws -> String {
-    let response = await query.googleRequest(in: AF)
-      .serializingData().response
+    try await google(query, in: googleSession)
+  }
+
+  static func google(_ query: TranslationQuery, in session: Session) async throws -> String {
+    try Task.checkCancellation()
+    let cookies = session.session.configuration.httpCookieStorage?.cookies(for: home) ?? []
+    if cookies.isEmpty {
+      // Start a session without sending the user's text to the homepage.
+      let page = session.request(home, requestModifier: { $0.timeoutInterval = 5 })
+        .validate(statusCode: 200..<300)
+      _ = try await googleData(page)
+    }
+    try Task.checkCancellation()
+    let data = try await googleData(query.googleRequest(in: session))
+    return try decodeGoogle(data)
+  }
+
+  private static func googleData(_ request: DataRequest) async throws -> Data {
+    let response = await request.serializingData().response
     try Task.checkCancellation()
     if response.response?.statusCode == 429 { throw RateLimit() }
-    return try decodeGoogle(response.result.get())
+    return try response.result.get()
   }
 
   static func apple(_ query: TranslationQuery) async throws -> TranslationState {
