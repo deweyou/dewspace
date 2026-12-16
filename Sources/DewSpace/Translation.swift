@@ -1,3 +1,4 @@
+import Alamofire
 import Foundation
 import Translation
 
@@ -29,15 +30,20 @@ struct TranslationQuery: Equatable {
     return encodedURL(url)
   }
 
-  var googleURL: URL? {
-    var url = URLComponents(string: "https://translate.google.com/translate_a/single")
-    url?.queryItems = [
-      URLQueryItem(name: "client", value: "gtx"), URLQueryItem(name: "sl", value: "auto"),
-      URLQueryItem(name: "tl", value: toEnglish ? "en" : "zh-CN"),
-      URLQueryItem(name: "dt", value: "t"), URLQueryItem(name: "dj", value: "1"),
-      URLQueryItem(name: "q", value: text),
+  // Match Easydict 2.28.1's GTX text translation request.
+  func googleRequest(in session: Session) -> DataRequest {
+    let parameters: Parameters = [
+      "client": "gtx", "dj": "1", "dt": "t", "ie": "UTF-8", "q": text,
+      "sl": toEnglish ? "zh-CN" : "en", "tl": toEnglish ? "en" : "zh-CN",
     ]
-    return encodedURL(url)
+    let agent =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_0) "
+      + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/77.0.3865.120 Safari/537.36"
+    return session.request(
+      "https://translate.google.com/translate_a/single", method: .get,
+      parameters: parameters, headers: ["User-Agent": agent],
+      requestModifier: { $0.timeoutInterval = 15 }
+    ).validate(statusCode: 200..<300)
   }
 }
 
@@ -53,32 +59,25 @@ enum TranslationState: Equatable {
 
 enum Translator {
   struct RateLimit: Error {}
-  private static let session = URLSession(configuration: .ephemeral)
 
   static func decodeGoogle(_ data: Data) throws -> String {
     struct Response: Decodable {
-      struct Sentence: Decodable { let trans: String }
+      struct Sentence: Decodable { let trans: String? }
       let sentences: [Sentence]
     }
     let response = try JSONDecoder().decode(Response.self, from: data)
-    let text = response.sentences.map(\.trans).joined().trimmingCharacters(
+    let text = response.sentences.compactMap(\.trans).joined().trimmingCharacters(
       in: .whitespacesAndNewlines)
     guard !text.isEmpty else { throw URLError(.cannotParseResponse) }
     return text
   }
 
   static func google(_ query: TranslationQuery) async throws -> String {
-    guard let url = query.googleURL else { throw URLError(.badURL) }
-    let request = URLRequest(
-      url: url, cachePolicy: .reloadIgnoringLocalCacheData,
-      timeoutInterval: 1.5)
-    let (data, response) = try await session.data(for: request)
-    let code = (response as? HTTPURLResponse)?.statusCode
-    if code == 429 { throw RateLimit() }
-    guard code == 200 else {
-      throw URLError(.badServerResponse)
-    }
-    return try decodeGoogle(data)
+    let response = await query.googleRequest(in: AF)
+      .serializingData().response
+    try Task.checkCancellation()
+    if response.response?.statusCode == 429 { throw RateLimit() }
+    return try decodeGoogle(response.result.get())
   }
 
   static func apple(_ query: TranslationQuery) async throws -> TranslationState {

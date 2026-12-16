@@ -1,3 +1,4 @@
+import Alamofire
 import AppKit
 import Testing
 
@@ -14,11 +15,18 @@ import Testing
   }
 }
 
+private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
+  let session = Session(startRequestsImmediately: false)
+  let request = query.googleRequest(in: session)
+  defer { request.cancel() }
+  return try request.convertible.asURLRequest()
+}
+
 @Test func translationDirectionAndEncoding() throws {
   #expect(TranslationQuery("打开 Finder").toEnglish)
   let query = TranslationQuery("  C++ & B #1?  ")
   #expect(!query.toEnglish)
-  for url in [query.baiduURL, query.googleURL] {
+  for url in [query.baiduURL, try offlineRequest(query).url] {
     let components = URLComponents(url: try #require(url), resolvingAgainstBaseURL: false)
     #expect(
       components?.queryItems?.last(where: { ["q", "query"].contains($0.name) })?.value == query.text
@@ -26,8 +34,27 @@ import Testing
   }
 }
 
+@Test func googleTextRequestUsesExplicitLanguageAndUTF8() throws {
+  for (text, source, target) in [("Hello world", "en", "zh-CN"), ("你好世界", "zh-CN", "en")] {
+    let request = try offlineRequest(TranslationQuery(text))
+    #expect(request.httpMethod == "GET")
+    #expect(request.timeoutInterval == 15)
+    let url = try #require(request.url)
+    #expect(url.host == "translate.google.com")
+    #expect(url.path == "/translate_a/single")
+    let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+    let params = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+    #expect(
+      params == [
+        "client": "gtx", "dj": "1", "dt": "t", "ie": "UTF-8", "q": text,
+        "sl": source, "tl": target,
+      ])
+  }
+}
+
 @Test func combinesSentencesAndRejectsEmptyResponses() throws {
-  let data = Data(#"{"sentences":[{"trans":"Hello. "},{"trans":"Bye."}]}"#.utf8)
+  let data = Data(
+    #"{"sentences":[{"trans":"Hello. "},{"src_translit":"hello"},{"trans":"Bye."}]}"#.utf8)
   #expect(try Translator.decodeGoogle(data) == "Hello. Bye.")
   #expect(throws: URLError.self) {
     try Translator.decodeGoogle(Data(#"{"sentences":[]}"#.utf8))
