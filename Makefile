@@ -9,6 +9,7 @@ build:
 		--compile $(APP)/Contents/Resources --output-format human-readable-text \
 		--output-partial-info-plist .build/AppIcon.plist
 	cp .build/debug/DewSpace $(APP)/Contents/MacOS/
+	cp -R Resources/*.lproj $(APP)/Contents/Resources/
 	cp Info.plist $(APP)/Contents/
 	/usr/libexec/PlistBuddy -c "Merge .build/AppIcon.plist" $(APP)/Contents/Info.plist
 	codesign --force --sign - $(APP)

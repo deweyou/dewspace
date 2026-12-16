@@ -110,6 +110,7 @@ private struct SearchMark: View {
 private struct Matches: View {
   let apps: [Application]
   let selection: Int
+  let language: AppLanguage
   let runningPaths: Set<String>
   let duplicateNames: Set<String>
   let showNumbers: Bool
@@ -139,7 +140,7 @@ private struct Matches: View {
                         Text(app.name).font(.system(size: 16)).lineLimit(1)
                         if runningPaths.contains(app.url.path) {
                           Circle().fill(Color(nsColor: .systemGreen)).frame(width: 6, height: 6)
-                            .accessibilityLabel("运行中")
+                            .accessibilityLabel(language.text("Running"))
                         }
                       }
                       if duplicateNames.contains(app.name.lowercased()) {
@@ -207,6 +208,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     return super.performKeyEquivalent(with: event)
   }
 
+  private var language = AppLanguage.system.resolved()
   private let field = NSTextField()
   private let mark = NSHostingView(rootView: SearchMark())
   private let resultGlass = NSGlassEffectView()
@@ -281,7 +283,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     field.drawsBackground = false
     field.focusRingType = .none
     field.font = .systemFont(ofSize: 22)
-    field.placeholderString = "搜索"
+    field.placeholderString = language.text("Search")
     field.usesSingleLineMode = true
     field.isAutomaticTextCompletionEnabled = false
     field.delegate = self
@@ -308,6 +310,13 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     matches = preferences.search(displayedQuery, in: apps)
     selection = matches.firstIndex { $0.id == previous } ?? 0
     render()
+  }
+
+  func setLanguage(_ newLanguage: AppLanguage) {
+    guard language != newLanguage else { return }
+    language = newLanguage
+    field.placeholderString = language.text("Search")
+    if isVisible { render() }
   }
 
   func toggle() {
@@ -421,10 +430,16 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     resultGlass.frame = NSRect(x: 0, y: 0, width: frame.width, height: height)
     resultTint.frame = resultGlass.bounds
     resultGlass.isHidden = false
-    let message =
-      !loaded ? "正在加载应用…" : apps.isEmpty ? "未能读取应用，请重新唤起" : matches.isEmpty ? "未找到应用" : nil
+    let message: String?
+    if !loaded {
+      message = language.text("Loading apps…")
+    } else if apps.isEmpty {
+      message = language.text("Couldn’t load apps. Reopen the launcher.")
+    } else {
+      message = matches.isEmpty ? language.text("No apps found") : nil
+    }
     let view = Matches(
-      apps: matches, selection: selection, runningPaths: runningPaths,
+      apps: matches, selection: selection, language: language, runningPaths: runningPaths,
       duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
     ) { [weak self] in
       self?.launch($0)
@@ -480,7 +495,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
         preferences.recordLaunch(app, query: query)
       } catch {
         NSApp.activate()
-        NSAlert(error: error).runModal()
+        let alert = NSAlert(error: error)
+        alert.messageText = String(format: language.text("Couldn’t open %@."), app.name)
+        alert.runModal()
       }
     }
   }

@@ -4,6 +4,7 @@
 <dict>
     <key>CFBundleExecutable</key><string>DewSpace</string>
     <key>CFBundleIdentifier</key><string>dev.deweyou.dewspace</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
     <key>CFBundleName</key><string>DewSpace</string>
     <key>CFBundlePackageType</key><string>APPL</string>

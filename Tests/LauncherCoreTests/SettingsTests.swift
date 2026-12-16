@@ -24,3 +24,31 @@ import Testing
     NSAppleEventDescriptor(enumCode: keyAELaunchedAsLogInItem), forKeyword: keyAEPropData)
   #expect(Settings.isLoginLaunch(event))
 }
+
+@Test func languageFollowsSupportedPreferencesUnlessOverridden() {
+  #expect(AppLanguage.system.resolved(preferred: ["fr", "zh-Hant", "en"]) == .chinese)
+  #expect(AppLanguage.system.resolved(preferred: ["en-GB", "zh-CN"]) == .english)
+  #expect(AppLanguage.system.resolved(preferred: ["ja"]) == .english)
+  #expect(AppLanguage.chinese.resolved(preferred: ["en"]) == .chinese)
+}
+
+@MainActor @Test func displayPreferencesApplyImmediatelyAndPersist() throws {
+  let suite = UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let display = DisplayPreferences(defaults: defaults)
+  #expect(display.language == .system)
+  #expect(display.theme.appearance == nil)
+  var changes = 0
+  display.onChange = { changes += 1 }
+  display.language = .english
+  display.theme = .dark
+  #expect(changes == 2)
+  let restored = DisplayPreferences(defaults: defaults)
+  #expect(restored.language == .english)
+  #expect(restored.theme.appearance?.name == .darkAqua)
+  restored.theme = .light
+  #expect(restored.theme.appearance?.name == .aqua)
+  restored.theme = .system
+  #expect(DisplayPreferences(defaults: defaults).theme == .system)
+}

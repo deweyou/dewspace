@@ -12,14 +12,27 @@ private final class SettingsState {
   var menuVisible = true
   var recording = false
   var current: Shortcut?
-  var message: String?
+  var language = AppLanguage.system.resolved()
+  enum Failure {
+    case login
+    case shortcut(String)
+  }
+  var failure: Failure?
+  var message: String? {
+    switch failure {
+    case .login: language.text("Couldn’t change the login setting.")
+    case .shortcut(let label):
+      String(format: language.text("%@ is unavailable. Choose another shortcut."), label)
+    case nil: nil
+    }
+  }
   var apps: [Application] = []
   var selected: URL?
   var aliases = ""
 
   var contentHeight: CGFloat {
-    let hasHint = recording || message != nil || current == nil || !menuVisible
-    return 156 + (selected == nil ? 0 : 85) + (hasHint ? 30 : 0)
+    let hasHint = recording || failure != nil || current == nil || !menuVisible
+    return 230 + (selected == nil ? 0 : 98) + (hasHint ? 30 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -32,7 +45,7 @@ private final class SettingsState {
   func toggleLogin(_ enabled: Bool) {
     let service = SMAppService.mainApp
     defer { loginEnabled = service.status == .enabled }
-    message = nil
+    failure = nil
     do {
       if enabled {
         if service.status != .requiresApproval { try service.register() }
@@ -41,7 +54,7 @@ private final class SettingsState {
         try service.unregister()
       }
     } catch {
-      message = "无法更改登录启动设置。"
+      failure = .login
       NSLog("Login item update failed: %@", error.localizedDescription)
     }
   }
@@ -58,15 +71,17 @@ private final class SettingsState {
 
   func saveShortcut(_ candidate: Shortcut) {
     recording = false
-    message = shortcut.register(candidate) ? nil : "无法使用 \(candidate.label)，请换一个组合。"
+    failure = shortcut.register(candidate) ? nil : .shortcut(candidate.label)
     current = shortcut.current
     syncMenuIcon()
   }
 
   func select(_ url: URL?) {
     selected = url
-    aliases =
-      apps.first { $0.id == url }.map { preferences.aliases(for: $0).joined(separator: "，") } ?? ""
+    let separator = language == .chinese ? "，" : ", "
+    aliases = apps.first { $0.id == url }.map {
+      preferences.aliases(for: $0).joined(separator: separator)
+    } ?? ""
   }
 
   func saveAliases(_ text: String) {
@@ -87,16 +102,31 @@ private struct SettingLabel: LabelStyle {
 
 private struct SettingsForm: View {
   let state: SettingsState
+  @Bindable var display: DisplayPreferences
   let resize: () -> Void
 
   var body: some View {
     Form {
       Section {
+        Picker(selection: $display.language) {
+          Text("System").tag(AppLanguage.system)
+          Text(verbatim: "简体中文").tag(AppLanguage.chinese)
+          Text(verbatim: "English").tag(AppLanguage.english)
+        } label: {
+          Label("Language", systemImage: "globe")
+        }
+        Picker(selection: $display.theme) {
+          Text("System").tag(AppTheme.system)
+          Text("Light").tag(AppTheme.light)
+          Text("Dark").tag(AppTheme.dark)
+        } label: {
+          Label("Appearance", systemImage: "circle.lefthalf.filled")
+        }
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: state.toggleLogin)) {
-          Label("登录时启动", systemImage: "power")
+          Label("Launch at login", systemImage: "power")
         }
         Toggle(isOn: Binding(get: { state.menuVisible }, set: state.setMenuVisible)) {
-          Label("显示菜单栏图标", systemImage: "menubar.rectangle")
+          Label("Show menu bar icon", systemImage: "menubar.rectangle")
         }
         .disabled(state.current == nil)
         LabeledContent {
@@ -106,43 +136,49 @@ private struct SettingsForm: View {
             } label: {
               Image(systemName: "arrow.counterclockwise")
             }
-            .buttonStyle(.borderless).help("恢复默认快捷键").accessibilityLabel("恢复默认快捷键")
+            .buttonStyle(.borderless)
+            .help("Restore default shortcut")
+            .accessibilityLabel("Restore default shortcut")
           }
           Button {
-            state.message = nil
+            state.failure = nil
             state.recording.toggle()
           } label: {
-            Text(state.recording ? "请按快捷键…" : state.current?.label ?? "录制快捷键")
+            Text(
+              state.recording
+                ? state.language.text("Press keys…")
+                : state.current?.label ?? state.language.text("Record shortcut"))
               .frame(minWidth: 92)
           }
-          .help("点击录制快捷键")
+          .help("Click to record a shortcut")
         } label: {
-          Label("唤起快捷键", systemImage: "keyboard")
+          Label("Launcher shortcut", systemImage: "keyboard")
         }
       } footer: {
         if state.recording {
-          Text("使用 ⌘、⌥ 或 ⌃ 搭配字母、数字或空格。按 Esc 取消。")
+          Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
         } else if let message = state.message {
           Text(message).foregroundStyle(.red)
         } else if state.current == nil {
-          Text("无法注册快捷键，请换一个组合。").foregroundStyle(.red)
+          Text("Shortcut unavailable. Choose another.").foregroundStyle(.red)
         } else if !state.menuVisible {
-          Text("在启动器中按 ⌘, 打开设置。")
+          Text("Press ⌘, in the launcher to open Settings.")
         }
       }
       if state.selected != nil {
         Section {
-          Picker("应用", selection: Binding(get: { state.selected }, set: state.select)) {
+          Picker("App", selection: Binding(get: { state.selected }, set: state.select)) {
             ForEach(state.apps) { app in
               Text(app.name).tag(Optional(app.id)).help(app.url.path)
             }
           }
           TextField(
-            "搜索别名", text: Binding(get: { state.aliases }, set: state.saveAliases),
-            prompt: Text("用逗号分隔多个别名"))
+            "Search aliases", text: Binding(get: { state.aliases }, set: state.saveAliases),
+            prompt: Text("Separate aliases with commas"))
         }
       }
     }
+    .environment(\.locale, Locale(identifier: state.language.rawValue))
     .formStyle(.grouped)
     .labelStyle(SettingLabel())
     .onChange(of: state.contentHeight) { resize() }
@@ -162,24 +198,34 @@ final class Settings: NSWindow {
     event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
   }
 
+  private let display: DisplayPreferences
   private let state: SettingsState
   var recording: Bool { state.recording }
 
-  init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
+  init(
+    shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem,
+    display: DisplayPreferences
+  ) {
+    self.display = display
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 420, height: 156),
+      contentRect: NSRect(x: 0, y: 0, width: 420, height: 230),
       styleMask: [.titled, .closable], backing: .buffered, defer: false)
-    title = "DewSpace 设置"
+    refreshLanguage()
     isReleasedWhenClosed = false
     let host = NSHostingView(
-      rootView: SettingsForm(state: state) { [weak self] in self?.resizeForm() })
+      rootView: SettingsForm(state: state, display: display) { [weak self] in self?.resizeForm() })
     host.sizingOptions = []
     contentView = host
     center()
     NotificationCenter.default.addObserver(
       self, selector: #selector(syncLogin),
       name: NSApplication.didBecomeActiveNotification, object: NSApp)
+  }
+
+  func refreshLanguage() {
+    state.language = display.language.resolved()
+    title = state.language.text("DewSpace Settings")
   }
 
   @objc private func syncLogin() {
@@ -200,6 +246,7 @@ final class Settings: NSWindow {
   }
 
   func show(apps: [Application], selected: Application?) {
+    refreshLanguage()
     state.selected = selected?.id
     updateApps(apps)
     state.select(state.selected)
@@ -213,7 +260,7 @@ final class Settings: NSWindow {
 
   func finishRecording() {
     state.recording = false
-    state.message = nil
+    state.failure = nil
   }
 
   override func resignKey() {
