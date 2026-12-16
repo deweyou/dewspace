@@ -120,7 +120,7 @@ private struct SettingsForm: View {
     .background {
       Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
       LinearGradient(
-        colors: [.primary.opacity(0.06), .clear],
+        colors: [.primary.opacity(0.09), .clear],
         startPoint: .top, endPoint: .center
       )
       .ignoresSafeArea()
