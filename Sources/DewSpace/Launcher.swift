@@ -385,7 +385,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       if let query = up ? history.previous(from: textView.string) : history.next() {
         // Only update the editor. The active search stays empty until Return or an edit.
         textView.string = query
-        textView.setSelectedRange(NSRange(location: query.utf16.count, length: 0))
+        textView.selectAll(nil)
         return true
       }
       history.stopBrowsing()
