@@ -43,6 +43,9 @@ private final class GlassTint: NSView {
 private struct Matches: View {
   let apps: [Application]
   let selection: Int
+  let runningPaths: Set<String>
+  let duplicateNames: Set<String>
+  let showNumbers: Bool
   let message: String?
   let open: (Application) -> Void
   @State private var hovered: URL?
@@ -64,9 +67,26 @@ private struct Matches: View {
                   HStack(spacing: 13) {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
                       .resizable().frame(width: 34, height: 34)
-                    Text(app.name).font(.system(size: 16)).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                      HStack(spacing: 7) {
+                        Text(app.name).font(.system(size: 16)).lineLimit(1)
+                        if runningPaths.contains(app.url.path) {
+                          Circle().fill(.secondary).frame(width: 6, height: 6)
+                            .accessibilityLabel("运行中")
+                        }
+                      }
+                      if duplicateNames.contains(app.name.lowercased()) {
+                        Text((app.url.path as NSString).abbreviatingWithTildeInPath)
+                          .font(.system(size: 11)).foregroundStyle(.secondary)
+                          .lineLimit(1).truncationMode(.middle)
+                      }
+                    }
                     Spacer()
-                    if selected { Image(systemName: "return").foregroundStyle(.secondary) }
+                    if showNumbers && index < 9 {
+                      Text("⌘\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
+                    } else if selected {
+                      Image(systemName: "return").foregroundStyle(.secondary)
+                    }
                   }
                   .padding(.horizontal, 14).frame(height: Layout.rowHeight)
                   .background(
@@ -129,7 +149,19 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   let preferences = SearchPreferences()
   var onIndexLoaded: (([Application]) -> Void)?
   private(set) var apps: [Application] = []
-  private var matches: [Application] = []
+  private var runningPaths = Set<String>()
+  private var showNumbers = false
+  private var duplicateNames = Set<String>()
+  private var matches: [Application] = [] {
+    didSet {
+      var seen = Set<String>()
+      duplicateNames.removeAll()
+      for app in matches {
+        let name = app.name.lowercased()
+        if !seen.insert(name).inserted { duplicateNames.insert(name) }
+      }
+    }
+  }
   private var selection = 0
   private var displayedQuery = ""
   var selectedApp: Application? {
@@ -192,6 +224,11 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       x: 64, y: ((header - fieldHeight) / 2).rounded(), width: 548, height: fieldHeight)
     field.autoresizingMask = [.width, .minYMargin]
     canvas.addSubview(field)
+    monitor.onRunningPaths = { [weak self] paths in
+      guard let self, paths != runningPaths else { return }
+      runningPaths = paths
+      if isVisible && !matches.isEmpty { render() }
+    }
     monitor.onApplications = { [weak self] in self?.updateApplications($0) }
     monitor.refreshIfNeeded()
   }
@@ -221,11 +258,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     top = (area.maxY - area.height * 0.28).rounded()
     maxRows = max(
       1,
-      min(7, Int((top - area.minY - header - gap - 2 * Layout.resultInset - 16) / Layout.rowHeight))
+      min(9, Int((top - area.minY - header - gap - 2 * Layout.resultInset - 16) / Layout.rowHeight))
     )
     setFrame(
       NSRect(x: (area.midX - width / 2).rounded(), y: top - header, width: width, height: header),
       display: false)
+    showNumbers = false
     field.stringValue = ""
     search()
     makeKeyAndOrderFront(nil)
@@ -241,9 +279,29 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   func controlTextDidChange(_ notification: Notification) { search() }
 
   override func sendEvent(_ event: NSEvent) {
+    if event.type == .flagsChanged {
+      let command =
+        event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command
+      if showNumbers != command {
+        showNumbers = command
+        if !matches.isEmpty { render() }
+      }
+    }
+    if event.type == .keyDown, let index = Self.shortcutIndex(event, count: matches.count) {
+      if !event.isARepeat { launch(matches[index]) }
+      return
+    }
     super.sendEvent(event)
     // Marked text changes can precede NSTextField's notification until the IME commits.
     if event.type == .keyDown, isKeyWindow, displayedQuery != searchText { search() }
+  }
+
+  static func shortcutIndex(_ event: NSEvent, count: Int) -> Int? {
+    guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+      let characters = event.charactersIgnoringModifiers, let digit = Int(characters),
+      (1...9).contains(digit), digit <= count
+    else { return nil }
+    return digit - 1
   }
 
   private var searchText: String {
@@ -280,7 +338,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     resultGlass.isHidden = false
     let message =
       !loaded ? "正在加载应用…" : apps.isEmpty ? "未能读取应用，请重新唤起" : matches.isEmpty ? "未找到应用" : nil
-    let view = Matches(apps: matches, selection: selection, message: message) { [weak self] in
+    let view = Matches(
+      apps: matches, selection: selection, runningPaths: runningPaths,
+      duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
+    ) { [weak self] in
       self?.launch($0)
     }
     if let results {

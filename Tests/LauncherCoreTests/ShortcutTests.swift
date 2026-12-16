@@ -18,3 +18,20 @@ import Testing
   #expect(Shortcut.recorded(shift) == nil)
   #expect(Shortcut.recorded(standard) == .standard)
 }
+
+@MainActor @Test func numericShortcutsRespectModifiersAndBounds() throws {
+  func index(_ key: String, _ flags: NSEvent.ModifierFlags, count: Int = 9) throws -> Int? {
+    let event = try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: flags,
+        timestamp: 0, windowNumber: 0, context: nil, characters: key,
+        charactersIgnoringModifiers: key, isARepeat: false, keyCode: 18))
+    return Launcher.shortcutIndex(event, count: count)
+  }
+  #expect(try index("1", .command) == 0)
+  #expect(try index("9", .command) == 8)
+  #expect(try index("0", .command) == nil)
+  #expect(try index("2", .command, count: 1) == nil)
+  #expect(try index("1", [.command, .shift]) == nil)
+  #expect(try index("1", []) == nil)
+}
