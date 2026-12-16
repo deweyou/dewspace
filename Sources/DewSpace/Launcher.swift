@@ -1,0 +1,210 @@
+import AppKit
+import LauncherCore
+import SwiftUI
+
+private struct Matches: View {
+  let apps: [Application]
+  let selection: Int
+  let message: String?
+  let open: (Application) -> Void
+  @State private var hovered: URL?
+
+  var body: some View {
+    VStack(spacing: 0) {
+      Divider().padding(.horizontal, 18)
+      if let message {
+        Text(message).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        ScrollViewReader { reader in
+          ScrollView {
+            LazyVStack(spacing: 0) {
+              ForEach(apps.indices, id: \.self) { index in
+                let app = apps[index]
+                let selected = index == selection
+                Button {
+                  open(app)
+                } label: {
+                  HStack(spacing: 13) {
+                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
+                      .resizable().frame(width: 34, height: 34)
+                    Text(app.name).font(.system(size: 16)).lineLimit(1)
+                    Spacer()
+                    if selected { Image(systemName: "return").foregroundStyle(.secondary) }
+                  }
+                  .padding(.horizontal, 14).frame(height: 48)
+                  .background(
+                    .primary.opacity(selected ? 0.13 : hovered == app.id ? 0.06 : 0),
+                    in: RoundedRectangle(cornerRadius: 14)
+                  )
+                  .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).focusable(false).help(app.url.path)
+                .onHover { inside in hovered = inside ? app.id : nil }
+                .id(index)
+              }
+            }
+          }
+          .onChange(of: selection) { reader.scrollTo(selection) }
+          .onChange(of: apps.first?.id) { reader.scrollTo(0) }
+          .padding(.vertical, 8)
+        }
+      }
+    }.padding(.horizontal, 10)
+  }
+}
+
+final class Launcher: NSPanel, NSTextFieldDelegate {
+  override var canBecomeKey: Bool { true }
+  private let field = NSTextField()
+  private let glass = NSGlassEffectView()
+  private let canvas = NSView()
+  private var results: NSHostingView<Matches>?
+  private var apps: [Application] = []
+  private var matches: [Application] = []
+  private var selection = 0
+  private var loaded = false
+  private var lastRefresh = Date.distantPast
+  private var top: CGFloat = 0
+  private var maxRows = 7
+  private let header: CGFloat = 72
+
+  init() {
+    super.init(
+      contentRect: NSRect(x: 0, y: 0, width: 640, height: 72),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    isFloatingPanel = true
+    level = .floating
+    collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    hidesOnDeactivate = false
+    isOpaque = false
+    backgroundColor = .clear
+    hasShadow = true
+    isReleasedWhenClosed = false
+    contentView = glass
+    canvas.frame = glass.bounds
+    canvas.autoresizingMask = [.width, .height]
+    glass.contentView = canvas
+    let symbol = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)!
+    let icon = NSImageView(image: symbol)
+    icon.symbolConfiguration = .init(pointSize: 25, weight: .regular)
+    icon.contentTintColor = .secondaryLabelColor
+    icon.frame = NSRect(x: 22, y: 20, width: 32, height: 32)
+    icon.autoresizingMask = [.minYMargin]
+    canvas.addSubview(icon)
+    field.isBordered = false
+    field.drawsBackground = false
+    field.focusRingType = .none
+    field.font = .systemFont(ofSize: 25)
+    field.placeholderString = "搜索应用"
+    field.usesSingleLineMode = true
+    field.isAutomaticTextCompletionEnabled = false
+    field.delegate = self
+    field.frame = NSRect(x: 66, y: 19, width: 546, height: 34)
+    field.autoresizingMask = [.width, .minYMargin]
+    canvas.addSubview(field)
+    refresh()
+  }
+
+  private func refresh() {
+    guard Date().timeIntervalSince(lastRefresh) > 60 else { return }
+    lastRefresh = Date()
+    Task {
+      apps = await Task.detached(priority: .utility) { Application.installed() }.value
+      loaded = true
+      // Keep an existing selection stable until the next edit.
+      if isVisible && matches.isEmpty { search() }
+    }
+  }
+
+  func toggle() {
+    if isVisible && isKeyWindow {
+      orderOut(nil)
+      return
+    }
+    guard
+      let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+        ?? NSScreen.main
+    else { return }
+    let area = screen.visibleFrame
+    let width = min(640, area.width - 32)
+    top = (area.maxY - area.height * 0.28).rounded()
+    maxRows = max(1, min(7, Int((top - area.minY - header - 32) / 48)))
+    setFrame(
+      NSRect(x: (area.midX - width / 2).rounded(), y: top - header, width: width, height: header),
+      display: false)
+    field.stringValue = ""
+    search()
+    makeKeyAndOrderFront(nil)
+    makeFirstResponder(field)
+    if loaded { refresh() }
+  }
+
+  override func resignKey() {
+    super.resignKey()
+    if isVisible { orderOut(nil) }
+  }
+
+  func controlTextDidChange(_ notification: Notification) { search() }
+
+  private func search() {
+    selection = 0
+    matches = Application.search(field.stringValue, in: apps)
+    render()
+  }
+
+  private func render() {
+    let empty = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let height: CGFloat = empty ? 0 : CGFloat(max(1, min(matches.count, maxRows))) * 48 + 17
+    glass.cornerRadius = empty ? 36 : 26
+    let total = height + header
+    setFrame(
+      NSRect(x: frame.minX, y: top - total, width: frame.width, height: total), display: true)
+    guard !empty else {
+      results?.removeFromSuperview()
+      results = nil
+      return
+    }
+    let message =
+      !loaded ? "正在加载应用…" : apps.isEmpty ? "未能读取应用，请重新唤起" : matches.isEmpty ? "未找到应用" : nil
+    let view = Matches(apps: matches, selection: selection, message: message) { [weak self] in
+      self?.launch($0)
+    }
+    if let results {
+      results.rootView = view
+    } else {
+      let host = NSHostingView(rootView: view)
+      host.sizingOptions = []
+      canvas.addSubview(host)
+      results = host
+    }
+    results?.frame = NSRect(x: 0, y: 0, width: frame.width, height: height)
+  }
+
+  func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+    guard !textView.hasMarkedText() else { return false }
+    switch command {
+    case #selector(NSResponder.cancelOperation(_:)): orderOut(nil)
+    case #selector(NSResponder.insertNewline(_:)):
+      if matches.indices.contains(selection) { launch(matches[selection]) }
+    case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
+      guard !matches.isEmpty else { return true }
+      let step = command == #selector(NSResponder.moveDown(_:)) ? 1 : -1
+      selection = (selection + step + matches.count) % matches.count
+      render()
+    default: return false
+    }
+    return true
+  }
+
+  private func launch(_ app: Application) {
+    orderOut(nil)
+    Task {
+      do {
+        _ = try await NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
+      } catch {
+        NSApp.activate()
+        NSAlert(error: error).runModal()
+      }
+    }
+  }
+}
