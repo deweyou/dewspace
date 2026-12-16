@@ -3,12 +3,23 @@ import LauncherCore
 import ServiceManagement
 import SwiftUI
 
+struct SettingsLogoPlayback {
+  private var lastStart: ContinuousClock.Instant?
+  private(set) var trigger = 0
+
+  mutating func play(at now: ContinuousClock.Instant = .now) {
+    if let lastStart, now - lastStart < .seconds(1) { return }
+    lastStart = now
+    trigger += 1
+  }
+}
+
 @MainActor @Observable
 private final class SettingsState {
   let shortcut: GlobalShortcut
   let preferences: SearchPreferences
   let status: NSStatusItem
-  var presentation = 0
+  var logo = SettingsLogoPlayback()
   var loginEnabled = false
   var menuVisible = true
   var recording = false
@@ -33,7 +44,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 478 + (selected == nil ? 0 : 116) + (hasHint ? 44 : 0)
+    return 438 + (selected == nil ? 0 : 116) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -109,17 +120,18 @@ private struct SettingsForm: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      DewSpaceMark(size: 60, active: true, presentation: state.presentation)
+      DewSpaceMark(size: 60, active: true, presentation: state.logo.trigger)
         .frame(width: 60, height: 128)
         .overlay {
           // Keep the hover target fixed while the drop moves.
           Color.clear.frame(width: 60, height: 60)
             .contentShape(Rectangle())
             .onHover { inside in
-              if inside { state.presentation += 1 }
+              if inside { state.logo.play() }
             }
         }
-        .padding(.top, 24)
+        // Keep the full drop trajectory while sharing the form's top inset.
+        .padding(.bottom, -16)
       controls
     }
     .ignoresSafeArea(.container, edges: .top)
@@ -306,7 +318,7 @@ final class Settings: NSWindow {
     // Mount the header before changing the keyframe trigger on first presentation.
     contentView?.layoutSubtreeIfNeeded()
     contentView?.displayIfNeeded()
-    state.presentation += 1
+    state.logo.play()
   }
 
   func finishRecording() {

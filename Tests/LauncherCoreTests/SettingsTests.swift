@@ -52,3 +52,15 @@ import Testing
   restored.theme = .system
   #expect(DisplayPreferences(defaults: defaults).theme == .system)
 }
+
+@Test func settingsLogoIgnoresRapidReentryWithoutExtendingCooldown() {
+  var logo = SettingsLogoPlayback()
+  let start = ContinuousClock.now
+  logo.play(at: start)
+  logo.play(at: start + .milliseconds(150))
+  logo.play(at: start + .milliseconds(999))
+  #expect(logo.trigger == 1)
+  logo.play(at: start + .seconds(1))
+  logo.play(at: start + .milliseconds(1200))
+  #expect(logo.trigger == 2)
+}
