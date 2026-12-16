@@ -199,11 +199,11 @@ private struct SettingsForm: View {
       }
 
       Section {
-        Toggle(isOn: Binding(get: { state.loginEnabled }, set: state.toggleLogin)) {
+        Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
           rowLabel("Launch at login", symbol: "power")
         }
         .padding(.horizontal, 8)
-        Toggle(isOn: Binding(get: { state.menuVisible }, set: state.setMenuVisible)) {
+        Toggle(isOn: Binding(get: { state.menuVisible }, set: { state.setMenuVisible($0) })) {
           rowLabel("Show menu bar icon", symbol: "menubar.rectangle")
         }
         .disabled(state.current == nil)
@@ -230,7 +230,7 @@ private struct SettingsForm: View {
 
       if state.selected != nil {
         Section {
-          Picker(selection: Binding(get: { state.selected }, set: state.select)) {
+          Picker(selection: Binding(get: { state.selected }, set: { state.select($0) })) {
             ForEach(state.apps) { app in
               Text(app.name).tag(Optional(app.id)).help(app.url.path)
             }
@@ -239,7 +239,7 @@ private struct SettingsForm: View {
           }
           .padding(.horizontal, 8)
           TextField(
-            text: Binding(get: { state.aliases }, set: state.saveAliases),
+            text: Binding(get: { state.aliases }, set: { state.saveAliases($0) }),
             prompt: Text("Separate aliases with commas")
           ) {
             rowLabel("Search aliases", symbol: "tag")
