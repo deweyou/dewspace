@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 402 + (selected == nil ? 0 : 116) + (hasHint ? 44 : 0)
+    return 434 + (selected == nil ? 0 : 116) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -108,14 +108,14 @@ private struct SettingsForm: View {
   let resize: () -> Void
 
   var body: some View {
-    // The grouped form already includes a 20 pt top inset.
-    VStack(spacing: -20) {
+    VStack(spacing: 0) {
       HStack(spacing: 12) {
         DewSpaceMark(size: 34, active: true, presentation: state.presentation)
-          .frame(width: 34, height: 96)
+          .frame(width: 34, height: 80)
         Text(verbatim: "DewSpace")
           .font(.system(size: 22, weight: .semibold, design: .rounded))
       }
+      .padding(.top, 28)
       controls
     }
     .ignoresSafeArea(.container, edges: .top)
@@ -197,7 +197,6 @@ private struct SettingsForm: View {
         } label: {
           Label("Appearance", systemImage: "circle.lefthalf.filled")
         }
-        .pickerStyle(.segmented)
         .padding(.horizontal, 8)
       }
 
@@ -222,7 +221,6 @@ private struct SettingsForm: View {
       }
     }
     .formStyle(.grouped)
-    .padding(.horizontal, 10)
     .scrollContentBackground(.hidden)
     .labelStyle(SettingLabel())
     .toggleStyle(.switch)
@@ -252,7 +250,7 @@ final class Settings: NSWindow {
     self.display = display
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 488, height: state.contentHeight),
+      contentRect: NSRect(x: 0, y: 0, width: 468, height: state.contentHeight),
       styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     titleVisibility = .hidden
     titlebarAppearsTransparent = true
