@@ -147,6 +147,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private let resultTint = GlassTint()
   private var results: NSHostingView<Matches>?
   let preferences = SearchPreferences()
+  private lazy var history = SearchHistory(queries: preferences.launchQueries)
   var onIndexLoaded: (([Application]) -> Void)?
   private(set) var apps: [Application] = []
   private var runningPaths = Set<String>()
@@ -271,6 +272,11 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     monitor.refreshIfNeeded()
   }
 
+  override func orderOut(_ sender: Any?) {
+    if isVisible { history.finish(displayedQuery) }
+    super.orderOut(sender)
+  }
+
   override func resignKey() {
     super.resignKey()
     if isVisible { orderOut(nil) }
@@ -313,9 +319,14 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private func search() {
+    history.stopBrowsing()
+    displayResults(for: searchText)
+  }
+
+  private func displayResults(for query: String) {
     selection = 0
-    displayedQuery = searchText
-    matches = preferences.search(displayedQuery, in: apps)
+    displayedQuery = query
+    matches = preferences.search(query, in: apps)
     render()
   }
 
@@ -363,6 +374,15 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     case #selector(NSResponder.insertNewline(_:)):
       if matches.indices.contains(selection) { launch(matches[selection]) }
     case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
+      if command == #selector(NSResponder.moveUp(_:)),
+        let query = history.previous(from: textView.string)
+      {
+        textView.string = query
+        textView.setSelectedRange(NSRange(location: query.utf16.count, length: 0))
+        displayResults(for: query)
+        return true
+      }
+      history.stopBrowsing()
       guard !matches.isEmpty else { return true }
       let step = command == #selector(NSResponder.moveDown(_:)) ? 1 : -1
       selection = (selection + step + matches.count) % matches.count

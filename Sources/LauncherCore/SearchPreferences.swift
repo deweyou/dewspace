@@ -29,10 +29,14 @@ public final class SearchPreferences {
     defaults.set(aliases, forKey: "applicationAliases")
   }
 
+  public var launchQueries: [String] {
+    choices.compactMap { $0["displayQuery"] ?? $0["query"] }
+  }
+
   public func recordLaunch(_ app: Application, query: String) {
     let term = SearchKey.normalize(query)
     guard !term.isEmpty else { return }
-    choices.insert(["query": term, "path": app.url.path], at: 0)
+    choices.insert(["query": term, "displayQuery": query, "path": app.url.path], at: 0)
     choices = Array(choices.prefix(200))
     defaults.set(choices, forKey: "launchChoices")
   }
