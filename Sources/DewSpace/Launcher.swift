@@ -40,73 +40,6 @@ private final class GlassTint: NSView {
   }
 }
 
-private struct SearchMark: View {
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  var active = false
-  var presentation = 0
-
-  private struct Pose {
-    var drop: CGFloat = 0
-    var stretch: CGFloat = 1
-    var bar: CGFloat = 0
-  }
-
-  private var silhouette: some View {
-    KeyframeAnimator(initialValue: Pose(), trigger: presentation) { pose in
-      ZStack {
-        Image("DewDrop").resizable()
-          .scaleEffect(x: 1 / pose.stretch, y: pose.stretch, anchor: UnitPoint(x: 0.5, y: 0.75))
-          .offset(y: pose.drop)
-        Image("SpaceBar").resizable().offset(y: pose.bar)
-      }
-      .frame(width: 24, height: 24)
-    } keyframes: { _ in
-      KeyframeTrack(\.drop) {
-        MoveKeyframe(-13)
-        LinearKeyframe(2, duration: 0.22, timingCurve: .easeIn)
-        CubicKeyframe(3.5, duration: 0.06)
-        CubicKeyframe(-1.2, duration: 0.12)
-        CubicKeyframe(0, duration: 0.12)
-      }
-      KeyframeTrack(\.stretch) {
-        MoveKeyframe(1)
-        CubicKeyframe(1.1, duration: 0.22)
-        CubicKeyframe(0.84, duration: 0.06)
-        CubicKeyframe(1.04, duration: 0.12)
-        CubicKeyframe(1, duration: 0.12)
-      }
-      KeyframeTrack(\.bar) {
-        MoveKeyframe(0)
-        LinearKeyframe(0, duration: 0.22)
-        CubicKeyframe(1.5, duration: 0.06)
-        CubicKeyframe(-0.4, duration: 0.12)
-        CubicKeyframe(0, duration: 0.12)
-      }
-    }
-  }
-
-  var body: some View {
-    Color(nsColor: .secondaryLabelColor)
-      .overlay {
-        LinearGradient(
-          colors: [Color(red: 0.24, green: 0.65, blue: 1), Color(red: 0.62, green: 0.42, blue: 0.94)],
-          startPoint: .leading, endPoint: .trailing
-        )
-        .opacity(active ? 1 : 0)
-      }
-      .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: active)
-      .mask {
-        if reduceMotion {
-          Image("DewSpaceTemplate").resizable().frame(width: 24, height: 24)
-        } else {
-          silhouette
-        }
-      }
-      .accessibilityHidden(true)
-      .allowsHitTesting(false)
-  }
-}
-
 private struct Matches: View {
   let apps: [Application]
   let selection: Int
@@ -210,7 +143,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   private var language = AppLanguage.system.resolved()
   private let field = NSTextField()
-  private let mark = NSHostingView(rootView: SearchMark())
+  private let mark = NSHostingView(rootView: DewSpaceMark())
   private let resultGlass = NSGlassEffectView()
   private let gap: CGFloat = 10
   private let canvas = GlassTint()

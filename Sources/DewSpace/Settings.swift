@@ -8,6 +8,7 @@ private final class SettingsState {
   let shortcut: GlobalShortcut
   let preferences: SearchPreferences
   let status: NSStatusItem
+  var presentation = 0
   var loginEnabled = false
   var menuVisible = true
   var recording = false
@@ -32,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 230 + (selected == nil ? 0 : 98) + (hasHint ? 30 : 0)
+    return 310 + (selected == nil ? 0 : 86) + (hasHint ? 30 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -106,29 +107,31 @@ private struct SettingsForm: View {
   let resize: () -> Void
 
   var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 9) {
+        DewSpaceMark(size: 34, active: true, presentation: state.presentation)
+          .frame(width: 34, height: 68)
+        Text(verbatim: "DewSpace")
+          .font(.system(size: 22, weight: .semibold, design: .rounded))
+      }
+      controls
+    }
+    .background {
+      Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
+      LinearGradient(
+        colors: [.blue.opacity(0.09), .purple.opacity(0.07)],
+        startPoint: .leading, endPoint: .trailing
+      )
+      .mask(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom))
+      .ignoresSafeArea()
+    }
+    .environment(\.locale, Locale(identifier: state.language.rawValue))
+    .onChange(of: state.contentHeight) { resize() }
+  }
+
+  private var controls: some View {
     Form {
       Section {
-        Picker(selection: $display.language) {
-          Text("System").tag(AppLanguage.system)
-          Text(verbatim: "简体中文").tag(AppLanguage.chinese)
-          Text(verbatim: "English").tag(AppLanguage.english)
-        } label: {
-          Label("Language", systemImage: "globe")
-        }
-        Picker(selection: $display.theme) {
-          Text("System").tag(AppTheme.system)
-          Text("Light").tag(AppTheme.light)
-          Text("Dark").tag(AppTheme.dark)
-        } label: {
-          Label("Appearance", systemImage: "circle.lefthalf.filled")
-        }
-        Toggle(isOn: Binding(get: { state.loginEnabled }, set: state.toggleLogin)) {
-          Label("Launch at login", systemImage: "power")
-        }
-        Toggle(isOn: Binding(get: { state.menuVisible }, set: state.setMenuVisible)) {
-          Label("Show menu bar icon", systemImage: "menubar.rectangle")
-        }
-        .disabled(state.current == nil)
         LabeledContent {
           if let current = state.current, current != .standard, !state.recording {
             Button {
@@ -154,6 +157,13 @@ private struct SettingsForm: View {
         } label: {
           Label("Launcher shortcut", systemImage: "keyboard")
         }
+        Toggle(isOn: Binding(get: { state.loginEnabled }, set: state.toggleLogin)) {
+          Label("Launch at login", systemImage: "power")
+        }
+        Toggle(isOn: Binding(get: { state.menuVisible }, set: state.setMenuVisible)) {
+          Label("Show menu bar icon", systemImage: "menubar.rectangle")
+        }
+        .disabled(state.current == nil)
       } footer: {
         if state.recording {
           Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
@@ -164,6 +174,23 @@ private struct SettingsForm: View {
         } else if !state.menuVisible {
           Text("Press ⌘, in the launcher to open Settings.")
         }
+      }
+      Section {
+        Picker(selection: $display.language) {
+          Text("System").tag(AppLanguage.system)
+          Text(verbatim: "简体中文").tag(AppLanguage.chinese)
+          Text(verbatim: "English").tag(AppLanguage.english)
+        } label: {
+          Label("Language", systemImage: "globe")
+        }
+        Picker(selection: $display.theme) {
+          Text("System").tag(AppTheme.system)
+          Text("Light").tag(AppTheme.light)
+          Text("Dark").tag(AppTheme.dark)
+        } label: {
+          Label("Appearance", systemImage: "circle.lefthalf.filled")
+        }
+        .pickerStyle(.segmented)
       }
       if state.selected != nil {
         Section {
@@ -178,10 +205,9 @@ private struct SettingsForm: View {
         }
       }
     }
-    .environment(\.locale, Locale(identifier: state.language.rawValue))
     .formStyle(.grouped)
+    .scrollContentBackground(.hidden)
     .labelStyle(SettingLabel())
-    .onChange(of: state.contentHeight) { resize() }
     .toggleStyle(.switch)
     .scrollBounceBehavior(.basedOnSize)
   }
@@ -209,8 +235,10 @@ final class Settings: NSWindow {
     self.display = display
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 420, height: 230),
+      contentRect: NSRect(x: 0, y: 0, width: 420, height: 310),
       styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    titleVisibility = .hidden
+    titlebarAppearsTransparent = true
     refreshLanguage()
     isReleasedWhenClosed = false
     let host = NSHostingView(
@@ -256,6 +284,10 @@ final class Settings: NSWindow {
     resizeForm()
     NSApp.activate()
     makeKeyAndOrderFront(nil)
+    // Mount the header before changing the keyframe trigger on first presentation.
+    contentView?.layoutSubtreeIfNeeded()
+    contentView?.displayIfNeeded()
+    state.presentation += 1
   }
 
   func finishRecording() {
