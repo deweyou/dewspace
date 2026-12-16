@@ -3,30 +3,21 @@ import Foundation
 public struct Application: Identifiable, Sendable {
   public let url: URL
   public let name: String
-  private let keys: Set<String>
+  private let keys: [SearchKey]
   public var id: URL { url }
 
   init(url: URL, name: String) {
     self.url = url
     self.name = name
-    keys = [Self.normalize(name), Self.normalize(url.deletingPathExtension().lastPathComponent)]
-  }
-
-  private static func normalize(_ text: String) -> String {
-    text.folding(
-      options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
-      locale: .current
-    ).filter { !$0.isWhitespace }
+    keys = Set([name, url.deletingPathExtension().lastPathComponent]).map(SearchKey.init)
   }
 
   public static func search(_ query: String, in apps: [Application]) -> [Application] {
-    let term = normalize(query)
+    let term = SearchKey.normalize(query)
     guard !term.isEmpty else { return [] }
     return apps.compactMap { app -> (Application, Int)? in
-      if app.keys.contains(term) { return (app, 0) }
-      if app.keys.contains(where: { $0.hasPrefix(term) }) { return (app, 1) }
-      if app.keys.contains(where: { $0.contains(term) }) { return (app, 2) }
-      return nil
+      guard let rank = app.keys.compactMap({ $0.rank(term) }).min() else { return nil }
+      return (app, rank)
     }.sorted { lhs, rhs in
       if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
       return lhs.0.name.localizedStandardCompare(rhs.0.name) == .orderedAscending
