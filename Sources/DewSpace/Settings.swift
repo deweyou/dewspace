@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 434 + (selected == nil ? 0 : 116) + (hasHint ? 44 : 0)
+    return 478 + (selected == nil ? 0 : 116) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -109,23 +109,26 @@ private struct SettingsForm: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 12) {
-        DewSpaceMark(size: 34, active: true, presentation: state.presentation)
-          .frame(width: 34, height: 80)
-        Text(verbatim: "DewSpace")
-          .font(.system(size: 22, weight: .semibold, design: .rounded))
-      }
-      .padding(.top, 28)
+      DewSpaceMark(size: 60, active: true, presentation: state.presentation)
+        .frame(width: 60, height: 128)
+        .overlay {
+          // Keep the hover target fixed while the drop moves.
+          Color.clear.frame(width: 60, height: 60)
+            .contentShape(Rectangle())
+            .onHover { inside in
+              if inside { state.presentation += 1 }
+            }
+        }
+        .padding(.top, 24)
       controls
     }
     .ignoresSafeArea(.container, edges: .top)
     .background {
       Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
       LinearGradient(
-        colors: [.blue.opacity(0.09), .purple.opacity(0.07)],
-        startPoint: .leading, endPoint: .trailing
+        colors: [.primary.opacity(0.035), .clear],
+        startPoint: .top, endPoint: .center
       )
-      .mask(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .bottom))
       .ignoresSafeArea()
     }
     .environment(\.locale, Locale(identifier: state.language.rawValue))
