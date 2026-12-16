@@ -3,23 +3,12 @@ import LauncherCore
 import ServiceManagement
 import SwiftUI
 
-struct SettingsLogoPlayback {
-  private var lastStart: ContinuousClock.Instant?
-  private(set) var trigger = 0
-
-  mutating func play(at now: ContinuousClock.Instant = .now) {
-    if let lastStart, now - lastStart < .seconds(1) { return }
-    lastStart = now
-    trigger += 1
-  }
-}
-
 @MainActor @Observable
 private final class SettingsState {
   let shortcut: GlobalShortcut
   let preferences: SearchPreferences
   let status: NSStatusItem
-  var logo = SettingsLogoPlayback()
+  var presentation = 0
   var loginEnabled = false
   var menuVisible = true
   var recording = false
@@ -44,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 438 + (selected == nil ? 0 : 116) + (hasHint ? 44 : 0)
+    return 408 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -109,7 +98,7 @@ private struct SettingLabel: LabelStyle {
       configuration.icon.frame(width: 18).foregroundStyle(.secondary)
       configuration.title
     }
-    .frame(minHeight: 32)
+    .frame(minHeight: 26)
   }
 }
 
@@ -120,16 +109,9 @@ private struct SettingsForm: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      DewSpaceMark(size: 60, active: true, presentation: state.logo.trigger)
+      DewSpaceMark(size: 60, active: true, presentation: state.presentation)
         .frame(width: 60, height: 128)
-        .overlay {
-          // Keep the hover target fixed while the drop moves.
-          Color.clear.frame(width: 60, height: 60)
-            .contentShape(Rectangle())
-            .onHover { inside in
-              if inside { state.logo.play() }
-            }
-        }
+        .offset(y: 12)
         // Keep the full drop trajectory while sharing the form's top inset.
         .padding(.bottom, -16)
       controls
@@ -138,7 +120,7 @@ private struct SettingsForm: View {
     .background {
       Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
       LinearGradient(
-        colors: [.primary.opacity(0.035), .clear],
+        colors: [.primary.opacity(0.06), .clear],
         startPoint: .top, endPoint: .center
       )
       .ignoresSafeArea()
@@ -305,6 +287,7 @@ final class Settings: NSWindow {
   }
 
   func show(apps: [Application], selected: Application?) {
+    let opening = !isVisible
     refreshLanguage()
     state.selected = selected?.id
     updateApps(apps)
@@ -315,10 +298,11 @@ final class Settings: NSWindow {
     resizeForm()
     NSApp.activate()
     makeKeyAndOrderFront(nil)
+    guard opening else { return }
     // Mount the header before changing the keyframe trigger on first presentation.
     contentView?.layoutSubtreeIfNeeded()
     contentView?.displayIfNeeded()
-    state.logo.play()
+    state.presentation += 1
   }
 
   func finishRecording() {
