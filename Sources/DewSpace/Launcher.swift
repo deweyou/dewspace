@@ -11,7 +11,6 @@ private struct Matches: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      Divider().padding(.horizontal, 18)
       if let message {
         Text(message).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
@@ -49,7 +48,9 @@ private struct Matches: View {
           .padding(.vertical, 8)
         }
       }
-    }.padding(.horizontal, 10)
+    }
+    .padding(.horizontal, 10)
+    .background(Color(nsColor: .windowBackgroundColor).opacity(0.22))
   }
 }
 
@@ -82,7 +83,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private let field = NSTextField()
-  private let glass = NSGlassEffectView()
+  private let resultGlass = NSGlassEffectView()
+  private let gap: CGFloat = 10
   private let canvas = NSView()
   private var results: NSHostingView<Matches>?
   private var apps: [Application] = []
@@ -106,7 +108,15 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     backgroundColor = .clear
     hasShadow = true
     isReleasedWhenClosed = false
-    contentView = glass
+    let container = NSView(frame: NSRect(origin: .zero, size: frame.size))
+    contentView = container
+    let glass = NSGlassEffectView(frame: container.bounds)
+    glass.cornerRadius = header / 2
+    glass.autoresizingMask = [.width, .minYMargin]
+    container.addSubview(glass)
+    resultGlass.cornerRadius = 24
+    resultGlass.isHidden = true
+    container.addSubview(resultGlass)
     canvas.frame = glass.bounds
     canvas.autoresizingMask = [.width, .height]
     glass.contentView = canvas
@@ -154,7 +164,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     let area = screen.visibleFrame
     let width = min(640, area.width - 32)
     top = (area.maxY - area.height * 0.28).rounded()
-    maxRows = max(1, min(7, Int((top - area.minY - header - 32) / 48)))
+    maxRows = max(1, min(7, Int((top - area.minY - header - gap - 32) / 48)))
     setFrame(
       NSRect(x: (area.midX - width / 2).rounded(), y: top - header, width: width, height: header),
       display: false)
@@ -180,16 +190,18 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   private func render() {
     let empty = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    let height: CGFloat = empty ? 0 : CGFloat(max(1, min(matches.count, maxRows))) * 48 + 17
-    glass.cornerRadius = empty ? 36 : 26
-    let total = height + header
+    let height: CGFloat = empty ? 0 : CGFloat(max(1, min(matches.count, maxRows))) * 48 + 16
+    let total = header + (empty ? 0 : gap + height)
     setFrame(
       NSRect(x: frame.minX, y: top - total, width: frame.width, height: total), display: true)
     guard !empty else {
-      results?.removeFromSuperview()
+      resultGlass.isHidden = true
+      resultGlass.contentView = nil
       results = nil
       return
     }
+    resultGlass.frame = NSRect(x: 0, y: 0, width: frame.width, height: height)
+    resultGlass.isHidden = false
     let message =
       !loaded ? "正在加载应用…" : apps.isEmpty ? "未能读取应用，请重新唤起" : matches.isEmpty ? "未找到应用" : nil
     let view = Matches(apps: matches, selection: selection, message: message) { [weak self] in
@@ -200,10 +212,11 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     } else {
       let host = NSHostingView(rootView: view)
       host.sizingOptions = []
-      canvas.addSubview(host)
+      host.frame = resultGlass.bounds
+      host.autoresizingMask = [.width, .height]
+      resultGlass.contentView = host
       results = host
     }
-    results?.frame = NSRect(x: 0, y: 0, width: frame.width, height: height)
   }
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
