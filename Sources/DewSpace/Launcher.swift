@@ -40,6 +40,26 @@ private final class GlassTint: NSView {
   }
 }
 
+private struct SearchMark: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  var active = false
+
+  var body: some View {
+    Color(nsColor: .secondaryLabelColor)
+      .overlay {
+        LinearGradient(
+          colors: [Color(red: 0.24, green: 0.65, blue: 1), Color(red: 0.62, green: 0.42, blue: 0.94)],
+          startPoint: .leading, endPoint: .trailing
+        )
+        .opacity(active ? 1 : 0)
+      }
+      .mask { Image("DewSpaceTemplate").resizable() }
+      .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: active)
+      .accessibilityHidden(true)
+      .allowsHitTesting(false)
+  }
+}
+
 private struct Matches: View {
   let apps: [Application]
   let selection: Int
@@ -141,6 +161,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private let field = NSTextField()
+  private let mark = NSHostingView(rootView: SearchMark())
   private let resultGlass = NSGlassEffectView()
   private let gap: CGFloat = 10
   private let canvas = GlassTint()
@@ -205,13 +226,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     canvas.frame = glass.bounds
     canvas.autoresizingMask = [.width, .height]
     glass.contentView = canvas
-    let symbol = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)!
-    let icon = NSImageView(image: symbol)
-    icon.symbolConfiguration = .init(pointSize: 21, weight: .regular)
-    icon.contentTintColor = .secondaryLabelColor
-    icon.frame = NSRect(x: 25, y: (header - 28) / 2, width: 28, height: 28)
-    icon.autoresizingMask = [.minYMargin]
-    canvas.addSubview(icon)
+    mark.sizingOptions = []
+    mark.frame = NSRect(x: 27, y: (header - 24) / 2, width: 24, height: 24)
+    mark.autoresizingMask = [.minYMargin]
+    canvas.addSubview(mark)
     field.isBordered = false
     field.drawsBackground = false
     field.focusRingType = .none
@@ -326,10 +344,16 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private func displayResults(for query: String) {
+    updateMark(for: query)
     selection = 0
     displayedQuery = query
     matches = preferences.search(query, in: apps)
     render()
+  }
+
+  private func updateMark(for query: String) {
+    let active = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if mark.rootView.active != active { mark.rootView = SearchMark(active: active) }
   }
 
   private func render() {
@@ -386,6 +410,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
         // Only update the editor. The active search stays empty until Return or an edit.
         textView.string = query
         textView.selectAll(nil)
+        updateMark(for: query)
         return true
       }
       history.stopBrowsing()
