@@ -40,16 +40,28 @@ private final class GlassTint: NSView {
   }
 }
 
+private enum LauncherMatch: Identifiable {
+  case app(Application)
+  case command(SlashCommand)
+
+  var id: String {
+    switch self {
+    case .app(let app): app.url.path
+    case .command(let command): command.rawValue
+    }
+  }
+}
+
 private struct Matches: View {
-  let apps: [Application]
+  let items: [LauncherMatch]
   let selection: Int
   let language: AppLanguage
   let runningPaths: Set<String>
   let duplicateNames: Set<String>
   let showNumbers: Bool
   let message: String?
-  let open: (Application) -> Void
-  @State private var hovered: URL?
+  let open: (LauncherMatch) -> Void
+  @State private var hovered: String?
 
   var body: some View {
     VStack(spacing: 0) {
@@ -59,27 +71,35 @@ private struct Matches: View {
         ScrollViewReader { reader in
           ScrollView {
             LazyVStack(spacing: 0) {
-              ForEach(apps.indices, id: \.self) { index in
-                let app = apps[index]
+              ForEach(items.indices, id: \.self) { index in
+                let item = items[index]
                 let selected = index == selection
                 Button {
-                  open(app)
+                  open(item)
                 } label: {
                   HStack(spacing: 13) {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
-                      .resizable().frame(width: 34, height: 34)
-                    VStack(alignment: .leading, spacing: 1) {
-                      HStack(spacing: 7) {
-                        Text(app.name).font(.system(size: 16)).lineLimit(1)
-                        if runningPaths.contains(app.url.path) {
-                          Circle().fill(Color(nsColor: .systemGreen)).frame(width: 6, height: 6)
-                            .accessibilityLabel(language.text("Running"))
+                    switch item {
+                    case .command(let command):
+                      Image(systemName: command.symbol)
+                        .font(.system(size: 23)).frame(width: 34, height: 34)
+                      Text(command.rawValue).font(.system(size: 16))
+                      Text(command.title(in: language)).foregroundStyle(.secondary)
+                    case .app(let app):
+                      Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
+                        .resizable().frame(width: 34, height: 34)
+                      VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 7) {
+                          Text(app.name).font(.system(size: 16)).lineLimit(1)
+                          if runningPaths.contains(app.url.path) {
+                            Circle().fill(Color(nsColor: .systemGreen)).frame(width: 6, height: 6)
+                              .accessibilityLabel(language.text("Running"))
+                          }
                         }
-                      }
-                      if duplicateNames.contains(app.name.lowercased()) {
-                        Text((app.url.path as NSString).abbreviatingWithTildeInPath)
-                          .font(.system(size: 11)).foregroundStyle(.secondary)
-                          .lineLimit(1).truncationMode(.middle)
+                        if duplicateNames.contains(app.name.lowercased()) {
+                          Text((app.url.path as NSString).abbreviatingWithTildeInPath)
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                        }
                       }
                     }
                     Spacer()
@@ -91,19 +111,19 @@ private struct Matches: View {
                   }
                   .padding(.horizontal, 14).frame(height: Layout.rowHeight)
                   .background(
-                    .primary.opacity(selected ? 0.13 : hovered == app.id ? 0.06 : 0),
+                    .primary.opacity(selected ? 0.13 : hovered == item.id ? 0.06 : 0),
                     in: RoundedRectangle(cornerRadius: Layout.panelRadius - Layout.resultInset)
                   )
                   .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).focusable(false).help(app.url.path)
-                .onHover { inside in hovered = inside ? app.id : nil }
+                .buttonStyle(.plain).focusable(false).help(item.id)
+                .onHover { inside in hovered = inside ? item.id : nil }
                 .id(index)
               }
             }
           }
           .onChange(of: selection) { reader.scrollTo(selection) }
-          .onChange(of: apps.first?.id) { reader.scrollTo(selection) }
+          .onChange(of: items.first?.id) { reader.scrollTo(selection) }
           .padding(.vertical, Layout.resultInset)
         }
       }
@@ -156,11 +176,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private var runningPaths = Set<String>()
   private var showNumbers = false
   private var duplicateNames = Set<String>()
-  private var matches: [Application] = [] {
+  private var commandMode = false
+  private var matches: [LauncherMatch] = [] {
     didSet {
       var seen = Set<String>()
       duplicateNames.removeAll()
-      for app in matches {
+      for case .app(let app) in matches {
         let name = app.name.lowercased()
         if !seen.insert(name).inserted { duplicateNames.insert(name) }
       }
@@ -169,7 +190,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private var selection = 0
   private var displayedQuery = ""
   var selectedApp: Application? {
-    isVisible && matches.indices.contains(selection) ? matches[selection] : nil
+    guard isVisible, matches.indices.contains(selection),
+      case .app(let app) = matches[selection] else { return nil }
+    return app
   }
   private var loaded = false
   private let monitor = ApplicationMonitor()
@@ -235,12 +258,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private func updateApplications(_ updated: [Application]) {
-    let previous = selectedApp?.id
+    let previous = selectedApp?.url.path
     apps = updated
     loaded = true
     onIndexLoaded?(apps)
-    guard isVisible, !displayedQuery.isEmpty else { return }
-    matches = preferences.search(displayedQuery, in: apps)
+    guard isVisible, !commandMode, !displayedQuery.isEmpty else { return }
+    matches = preferences.search(displayedQuery, in: apps).map(LauncherMatch.app)
     selection = matches.firstIndex { $0.id == previous } ?? 0
     render()
   }
@@ -302,7 +325,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       }
     }
     if event.type == .keyDown, let index = Self.shortcutIndex(event, count: matches.count) {
-      if !event.isARepeat { launch(matches[index]) }
+      if !event.isARepeat { execute(matches[index]) }
       return
     }
     super.sendEvent(event)
@@ -337,7 +360,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     updateMark(for: query)
     selection = 0
     displayedQuery = query
-    matches = preferences.search(query, in: apps)
+    let commands = SlashCommand.matches(query)
+    commandMode = commands != nil
+    matches = commands?.map(LauncherMatch.command)
+      ?? preferences.search(query, in: apps).map(LauncherMatch.app)
     render()
   }
 
@@ -364,7 +390,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     resultTint.frame = resultGlass.bounds
     resultGlass.isHidden = false
     let message: String?
-    if !loaded {
+    if commandMode {
+      message = matches.isEmpty ? language.text("No commands found") : nil
+    } else if !loaded {
       message = language.text("Loading apps…")
     } else if apps.isEmpty {
       message = language.text("Couldn’t load apps. Reopen the launcher.")
@@ -372,10 +400,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       message = matches.isEmpty ? language.text("No apps found") : nil
     }
     let view = Matches(
-      apps: matches, selection: selection, language: language, runningPaths: runningPaths,
+      items: matches, selection: selection, language: language, runningPaths: runningPaths,
       duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
     ) { [weak self] in
-      self?.launch($0)
+      self?.execute($0)
     }
     if let results {
       results.rootView = view
@@ -398,7 +426,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       if history.preview != nil {
         search()
       } else if matches.indices.contains(selection) {
-        launch(matches[selection])
+        execute(matches[selection])
       }
     case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
       let up = command == #selector(NSResponder.moveUp(_:))
@@ -417,6 +445,13 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     default: return false
     }
     return true
+  }
+
+  private func execute(_ item: LauncherMatch) {
+    switch item {
+    case .command(.settings): showSettings?()
+    case .app(let app): launch(app)
+    }
   }
 
   private func launch(_ app: Application) {

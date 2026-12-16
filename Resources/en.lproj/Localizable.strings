@@ -28,3 +28,5 @@
 "Couldn’t change the login setting." = "Couldn’t change the login setting.";
 "%@ is unavailable. Choose another shortcut." = "%@ is unavailable. Choose another shortcut.";
 "Couldn’t open %@." = "Couldn’t open %@.";
+"Open Settings" = "Open Settings";
+"No commands found" = "No commands found";

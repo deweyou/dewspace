@@ -28,3 +28,5 @@
 "Couldn’t change the login setting." = "无法更改登录启动设置。";
 "%@ is unavailable. Choose another shortcut." = "无法使用 %@，请换一个组合。";
 "Couldn’t open %@." = "无法打开 %@。";
+"Open Settings" = "打开设置";
+"No commands found" = "未找到命令";
