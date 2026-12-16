@@ -116,6 +116,7 @@ private struct SettingsForm: View {
       }
       controls
     }
+    .ignoresSafeArea(.container, edges: .top)
     .background {
       Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
       LinearGradient(
@@ -236,9 +237,10 @@ final class Settings: NSWindow {
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
     super.init(
       contentRect: NSRect(x: 0, y: 0, width: 420, height: 310),
-      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+      styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     titleVisibility = .hidden
     titlebarAppearsTransparent = true
+    titlebarSeparatorStyle = .none
     refreshLanguage()
     isReleasedWhenClosed = false
     let host = NSHostingView(
