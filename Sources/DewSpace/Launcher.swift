@@ -2,6 +2,12 @@ import AppKit
 import LauncherCore
 import SwiftUI
 
+private enum Layout {
+  static let panelRadius: CGFloat = 22
+  static let resultInset: CGFloat = 8
+  static let rowHeight: CGFloat = 48
+}
+
 private struct Matches: View {
   let apps: [Application]
   let selection: Int
@@ -30,10 +36,10 @@ private struct Matches: View {
                     Spacer()
                     if selected { Image(systemName: "return").foregroundStyle(.secondary) }
                   }
-                  .padding(.horizontal, 14).frame(height: 48)
+                  .padding(.horizontal, 14).frame(height: Layout.rowHeight)
                   .background(
                     .primary.opacity(selected ? 0.13 : hovered == app.id ? 0.06 : 0),
-                    in: RoundedRectangle(cornerRadius: 14)
+                    in: RoundedRectangle(cornerRadius: Layout.panelRadius - Layout.resultInset)
                   )
                   .contentShape(Rectangle())
                 }
@@ -45,11 +51,11 @@ private struct Matches: View {
           }
           .onChange(of: selection) { reader.scrollTo(selection) }
           .onChange(of: apps.first?.id) { reader.scrollTo(0) }
-          .padding(.vertical, 8)
+          .padding(.vertical, Layout.resultInset)
         }
       }
     }
-    .padding(.horizontal, 10)
+    .padding(.horizontal, Layout.resultInset)
     .background(Color(nsColor: .windowBackgroundColor).opacity(0.22))
   }
 }
@@ -94,11 +100,11 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private var lastRefresh = Date.distantPast
   private var top: CGFloat = 0
   private var maxRows = 7
-  private let header: CGFloat = 72
+  private let header: CGFloat = 60
 
   init() {
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 640, height: 72),
+      contentRect: NSRect(x: 0, y: 0, width: 640, height: header),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     isFloatingPanel = true
     level = .floating
@@ -111,10 +117,14 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     let container = NSView(frame: NSRect(origin: .zero, size: frame.size))
     contentView = container
     let glass = NSGlassEffectView(frame: container.bounds)
-    glass.cornerRadius = header / 2
+    glass.cornerRadius = Layout.panelRadius
     glass.autoresizingMask = [.width, .minYMargin]
     container.addSubview(glass)
-    resultGlass.cornerRadius = 24
+    resultGlass.cornerRadius = Layout.panelRadius
+    resultGlass.wantsLayer = true
+    resultGlass.layer?.cornerCurve = .continuous
+    resultGlass.layer?.cornerRadius = Layout.panelRadius
+    resultGlass.layer?.masksToBounds = true
     resultGlass.isHidden = true
     container.addSubview(resultGlass)
     canvas.frame = glass.bounds
@@ -122,20 +132,22 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     glass.contentView = canvas
     let symbol = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)!
     let icon = NSImageView(image: symbol)
-    icon.symbolConfiguration = .init(pointSize: 25, weight: .regular)
+    icon.symbolConfiguration = .init(pointSize: 21, weight: .regular)
     icon.contentTintColor = .secondaryLabelColor
-    icon.frame = NSRect(x: 22, y: 20, width: 32, height: 32)
+    icon.frame = NSRect(x: 25, y: (header - 28) / 2, width: 28, height: 28)
     icon.autoresizingMask = [.minYMargin]
     canvas.addSubview(icon)
     field.isBordered = false
     field.drawsBackground = false
     field.focusRingType = .none
-    field.font = .systemFont(ofSize: 25)
+    field.font = .systemFont(ofSize: 22)
     field.placeholderString = "搜索应用"
     field.usesSingleLineMode = true
     field.isAutomaticTextCompletionEnabled = false
     field.delegate = self
-    field.frame = NSRect(x: 66, y: 19, width: 546, height: 34)
+    let fieldHeight = field.intrinsicContentSize.height
+    field.frame = NSRect(
+      x: 64, y: ((header - fieldHeight) / 2).rounded(), width: 548, height: fieldHeight)
     field.autoresizingMask = [.width, .minYMargin]
     canvas.addSubview(field)
     refresh()
@@ -164,7 +176,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     let area = screen.visibleFrame
     let width = min(640, area.width - 32)
     top = (area.maxY - area.height * 0.28).rounded()
-    maxRows = max(1, min(7, Int((top - area.minY - header - gap - 32) / 48)))
+    maxRows = max(
+      1,
+      min(7, Int((top - area.minY - header - gap - 2 * Layout.resultInset - 16) / Layout.rowHeight))
+    )
     setFrame(
       NSRect(x: (area.midX - width / 2).rounded(), y: top - header, width: width, height: header),
       display: false)
@@ -190,10 +205,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   private func render() {
     let empty = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    let height: CGFloat = empty ? 0 : CGFloat(max(1, min(matches.count, maxRows))) * 48 + 16
+    let height: CGFloat =
+      empty
+      ? 0 : CGFloat(max(1, min(matches.count, maxRows))) * Layout.rowHeight + 2 * Layout.resultInset
     let total = header + (empty ? 0 : gap + height)
     setFrame(
-      NSRect(x: frame.minX, y: top - total, width: frame.width, height: total), display: true)
+      NSRect(x: frame.minX, y: top - total, width: frame.width, height: total), display: false)
     guard !empty else {
       resultGlass.isHidden = true
       resultGlass.contentView = nil
