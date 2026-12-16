@@ -1,5 +1,7 @@
 # DewSpace 发布手册
 
+在本仓库中调用 [`$release`](../.agents/skills/release/SKILL.md) 可筹备或继续发布。只想验证打包时，使用 `$release 只做本地演练`。
+
 首版分发面向 Apple 芯片、macOS 26 及以上。使用装有完整 Xcode、Swift 6.2 或更高版本和 Python 3.9+ 的 Mac。在仓库根目录执行命令。
 
 | 命令 | 应用 | 默认快捷键 | 更新 |

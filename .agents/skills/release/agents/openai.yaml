@@ -1,0 +1,4 @@
+interface:
+  display_name: "DewSpace 发布"
+  short_description: "筹备或继续 DewSpace 正式版发布，核验安装包与应用内更新"
+  default_prompt: "使用 $release 核对 DewSpace 发布进度，准备中英文更新日志并从已验证的阶段继续。"
