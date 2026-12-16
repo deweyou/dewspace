@@ -18,6 +18,8 @@ public struct SearchHistory {
     if queries.count > 20 { queries.removeLast() }
   }
 
+  public var preview: String? { position.map { queries[$0] } }
+
   public mutating func previous(from input: String) -> String? {
     if let position {
       guard input == queries[position] else { return nil }
@@ -28,7 +30,13 @@ public struct SearchHistory {
       }
       position = 0
     }
-    return position.map { queries[$0] }
+    return preview
+  }
+
+  public mutating func next() -> String? {
+    guard let position else { return nil }
+    self.position = position > 0 ? position - 1 : nil
+    return preview ?? ""
   }
 
   public mutating func stopBrowsing() { position = nil }

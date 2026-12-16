@@ -31,3 +31,27 @@ import Testing
   #expect(history.previous(from: "") == "Google Ch")
   #expect(history.previous(from: "Google Ch") == "zd")
 }
+
+@Test func previewMovesBothWaysAndReturnsToEmpty() {
+  var history = SearchHistory(queries: ["zd", "ter"])
+  #expect(history.next() == nil)
+  #expect(history.previous(from: "") == "zd")
+  #expect(history.previous(from: "zd") == "ter")
+  #expect(history.next() == "zd")
+  #expect(history.preview == "zd")
+  #expect(history.next() == "")
+  #expect(history.preview == nil)
+  #expect(history.next() == nil)
+  #expect(history.previous(from: "") == "zd")
+  history.stopBrowsing()
+  #expect(history.next() == nil)
+  #expect(history.previous(from: "zd") == nil)
+}
+
+@Test func dismissingPreviewDoesNotReorderHistory() {
+  var history = SearchHistory(queries: ["zd", "ter"])
+  _ = history.previous(from: "")
+  _ = history.previous(from: "zd")
+  history.finish("")
+  #expect(history.previous(from: "") == "zd")
+}

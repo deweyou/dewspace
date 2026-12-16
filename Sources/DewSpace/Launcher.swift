@@ -299,7 +299,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     }
     super.sendEvent(event)
     // Marked text changes can precede NSTextField's notification until the IME commits.
-    if event.type == .keyDown, isKeyWindow, displayedQuery != searchText { search() }
+    if event.type == .keyDown, isKeyWindow, (history.preview ?? displayedQuery) != searchText {
+      search()
+    }
   }
 
   static func shortcutIndex(_ event: NSEvent, count: Int) -> Int? {
@@ -372,19 +374,23 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     switch command {
     case #selector(NSResponder.cancelOperation(_:)): orderOut(nil)
     case #selector(NSResponder.insertNewline(_:)):
-      if matches.indices.contains(selection) { launch(matches[selection]) }
+      if NSApp.currentEvent?.isARepeat == true { return true }
+      if history.preview != nil {
+        search()
+      } else if matches.indices.contains(selection) {
+        launch(matches[selection])
+      }
     case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
-      if command == #selector(NSResponder.moveUp(_:)),
-        let query = history.previous(from: textView.string)
-      {
+      let up = command == #selector(NSResponder.moveUp(_:))
+      if let query = up ? history.previous(from: textView.string) : history.next() {
+        // Only update the editor. The active search stays empty until Return or an edit.
         textView.string = query
         textView.setSelectedRange(NSRange(location: query.utf16.count, length: 0))
-        displayResults(for: query)
         return true
       }
       history.stopBrowsing()
       guard !matches.isEmpty else { return true }
-      let step = command == #selector(NSResponder.moveDown(_:)) ? 1 : -1
+      let step = up ? -1 : 1
       selection = (selection + step + matches.count) % matches.count
       render()
     default: return false
