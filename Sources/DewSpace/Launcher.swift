@@ -131,6 +131,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private(set) var apps: [Application] = []
   private var matches: [Application] = []
   private var selection = 0
+  private var displayedQuery = ""
   var selectedApp: Application? {
     isVisible && matches.indices.contains(selection) ? matches[selection] : nil
   }
@@ -239,14 +240,29 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   func controlTextDidChange(_ notification: Notification) { search() }
 
+  override func sendEvent(_ event: NSEvent) {
+    super.sendEvent(event)
+    // Marked text changes can precede NSTextField's notification until the IME commits.
+    if event.type == .keyDown, isKeyWindow, displayedQuery != searchText { search() }
+  }
+
+  private var searchText: String {
+    guard let editor = field.currentEditor() as? NSTextView else { return field.stringValue }
+    guard editor.hasMarkedText(), let range = Range(editor.markedRange(), in: editor.string)
+    else { return editor.string }
+    let letters = editor.string[range].filter { $0 != "'" && $0 != "’" }
+    return editor.string.replacingCharacters(in: range, with: letters)
+  }
+
   private func search() {
     selection = 0
-    matches = preferences.search(field.stringValue, in: apps)
+    displayedQuery = searchText
+    matches = preferences.search(displayedQuery, in: apps)
     render()
   }
 
   private func render() {
-    let empty = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    let empty = displayedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     let height: CGFloat =
       empty
       ? 0 : CGFloat(max(1, min(matches.count, maxRows))) * Layout.rowHeight + 2 * Layout.resultInset
@@ -296,7 +312,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private func launch(_ app: Application) {
-    let query = field.stringValue
+    let query = displayedQuery
     orderOut(nil)
     Task {
       do {
