@@ -7,7 +7,7 @@ import Cocoa
     if settings.recording { settings.finishRecording() } else { toggle() }
   }
   private lazy var settings: Settings = Settings(
-    shortcut: shortcut, preferences: launcher.preferences)
+    shortcut: shortcut, preferences: launcher.preferences, status: status)
   private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -22,7 +22,15 @@ import Cocoa
     menu.addItem(
       withTitle: "退出 DewSpace", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     status.menu = menu
-    if shortcut.restore() { launcher.toggle() } else { showSettings() }
+    guard shortcut.restore() else {
+      showSettings()
+      return
+    }
+    status.isVisible = Settings.shouldShowMenuIcon(hasShortcut: true)
+    let event = NSAppleEventManager.shared().currentAppleEvent
+    if !Settings.isLoginLaunch(event) {
+      launcher.toggle()
+    }
   }
 
   @objc private func showSettings() {
@@ -30,7 +38,7 @@ import Cocoa
     launcher.orderOut(nil)
     settings.show(apps: launcher.apps, selected: selected)
     launcher.onIndexLoaded = { [weak settings] apps in
-      settings?.updateApps(apps)
+      if settings?.isVisible == true { settings?.updateApps(apps) }
     }
   }
 

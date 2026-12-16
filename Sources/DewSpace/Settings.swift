@@ -1,130 +1,228 @@
-import Cocoa
+import AppKit
 import LauncherCore
+import ServiceManagement
+import SwiftUI
 
-final class Settings: NSWindow, NSTextFieldDelegate {
-  private let preferences: SearchPreferences
-  private let picker = NSPopUpButton()
-  private let aliases = NSTextField()
-  private var apps: [Application] = []
-  private var editingApp: Application?
-  private let shortcut: GlobalShortcut
-  private let record = NSButton()
-  private let hint = NSTextField(labelWithString: "")
-  private(set) var recording = false
+@MainActor @Observable
+private final class SettingsState {
+  let shortcut: GlobalShortcut
+  let preferences: SearchPreferences
+  let status: NSStatusItem
+  var loginEnabled = false
+  var menuVisible = true
+  var recording = false
+  var current: Shortcut?
+  var message: String?
+  var apps: [Application] = []
+  var selected: URL?
+  var aliases = ""
 
-  init(shortcut: GlobalShortcut, preferences: SearchPreferences) {
-    self.preferences = preferences
+  var contentHeight: CGFloat {
+    let hasHint = recording || message != nil || current == nil || !menuVisible
+    return 156 + (selected == nil ? 0 : 85) + (hasHint ? 30 : 0)
+  }
+
+  init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
     self.shortcut = shortcut
+    self.preferences = preferences
+    self.status = status
+    current = shortcut.current
+  }
+
+  func toggleLogin(_ enabled: Bool) {
+    let service = SMAppService.mainApp
+    defer { loginEnabled = service.status == .enabled }
+    message = nil
+    do {
+      if enabled {
+        if service.status != .requiresApproval { try service.register() }
+        if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+      } else {
+        try service.unregister()
+      }
+    } catch {
+      message = "无法更改登录启动设置。"
+      NSLog("Login item update failed: %@", error.localizedDescription)
+    }
+  }
+
+  func setMenuVisible(_ visible: Bool) {
+    UserDefaults.standard.set(visible, forKey: Settings.menuIconKey)
+    syncMenuIcon()
+  }
+
+  func syncMenuIcon() {
+    menuVisible = Settings.shouldShowMenuIcon(hasShortcut: current != nil)
+    status.isVisible = menuVisible
+  }
+
+  func saveShortcut(_ candidate: Shortcut) {
+    recording = false
+    message = shortcut.register(candidate) ? nil : "无法使用 \(candidate.label)，请换一个组合。"
+    current = shortcut.current
+    syncMenuIcon()
+  }
+
+  func select(_ url: URL?) {
+    selected = url
+    aliases =
+      apps.first { $0.id == url }.map { preferences.aliases(for: $0).joined(separator: "，") } ?? ""
+  }
+
+  func saveAliases(_ text: String) {
+    guard let app = apps.first(where: { $0.id == selected }) else { return }
+    aliases = text
+    preferences.setAliases(text, for: app)
+  }
+}
+
+private struct SettingLabel: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 9) {
+      configuration.icon.frame(width: 18).foregroundStyle(.secondary)
+      configuration.title
+    }
+  }
+}
+
+private struct SettingsForm: View {
+  let state: SettingsState
+  let resize: () -> Void
+
+  var body: some View {
+    Form {
+      Section {
+        Toggle(isOn: Binding(get: { state.loginEnabled }, set: state.toggleLogin)) {
+          Label("登录时启动", systemImage: "power")
+        }
+        Toggle(isOn: Binding(get: { state.menuVisible }, set: state.setMenuVisible)) {
+          Label("显示菜单栏图标", systemImage: "menubar.rectangle")
+        }
+        .disabled(state.current == nil)
+        LabeledContent {
+          if let current = state.current, current != .standard, !state.recording {
+            Button {
+              state.saveShortcut(.standard)
+            } label: {
+              Image(systemName: "arrow.counterclockwise")
+            }
+            .buttonStyle(.borderless).help("恢复默认快捷键").accessibilityLabel("恢复默认快捷键")
+          }
+          Button {
+            state.message = nil
+            state.recording.toggle()
+          } label: {
+            Text(state.recording ? "请按快捷键…" : state.current?.label ?? "录制快捷键")
+              .frame(minWidth: 92)
+          }
+          .help("点击录制快捷键")
+        } label: {
+          Label("唤起快捷键", systemImage: "keyboard")
+        }
+      } footer: {
+        if state.recording {
+          Text("使用 ⌘、⌥ 或 ⌃ 搭配字母、数字或空格。按 Esc 取消。")
+        } else if let message = state.message {
+          Text(message).foregroundStyle(.red)
+        } else if state.current == nil {
+          Text("无法注册快捷键，请换一个组合。").foregroundStyle(.red)
+        } else if !state.menuVisible {
+          Text("在启动器中按 ⌘, 打开设置。")
+        }
+      }
+      if state.selected != nil {
+        Section {
+          Picker("应用", selection: Binding(get: { state.selected }, set: state.select)) {
+            ForEach(state.apps) { app in
+              Text(app.name).tag(Optional(app.id)).help(app.url.path)
+            }
+          }
+          TextField(
+            "搜索别名", text: Binding(get: { state.aliases }, set: state.saveAliases),
+            prompt: Text("用逗号分隔多个别名"))
+        }
+      }
+    }
+    .formStyle(.grouped)
+    .labelStyle(SettingLabel())
+    .onChange(of: state.contentHeight) { resize() }
+    .toggleStyle(.switch)
+    .scrollBounceBehavior(.basedOnSize)
+  }
+}
+
+final class Settings: NSWindow {
+  static let menuIconKey = "showMenuIcon"
+
+  static func shouldShowMenuIcon(hasShortcut: Bool, defaults: UserDefaults = .standard) -> Bool {
+    !hasShortcut || (defaults.object(forKey: menuIconKey) as? Bool ?? true)
+  }
+
+  static func isLoginLaunch(_ event: NSAppleEventDescriptor?) -> Bool {
+    event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+  }
+
+  private let state: SettingsState
+  var recording: Bool { state.recording }
+
+  init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
+    state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 406, height: 246),
+      contentRect: NSRect(x: 0, y: 0, width: 420, height: 156),
       styleMask: [.titled, .closable], backing: .buffered, defer: false)
     title = "DewSpace 设置"
     isReleasedWhenClosed = false
+    let host = NSHostingView(
+      rootView: SettingsForm(state: state) { [weak self] in self?.resizeForm() })
+    host.sizingOptions = []
+    contentView = host
     center()
-    let label = NSTextField(labelWithString: "唤起启动器")
-    label.frame = NSRect(x: 24, y: 199, width: 130, height: 20)
-    record.frame = NSRect(x: 132, y: 191, width: 160, height: 34)
-    record.bezelStyle = .rounded
-    record.target = self
-    record.action = #selector(startRecording)
-    record.toolTip = "点击录制快捷键"
-    hint.frame = NSRect(x: 24, y: 155, width: 360, height: 24)
-    hint.font = .systemFont(ofSize: 12)
-    let reset = NSButton(title: "恢复默认", target: self, action: #selector(resetShortcut))
-    reset.frame = NSRect(x: 294, y: 192, width: 92, height: 32)
-    let separator = NSBox(frame: NSRect(x: 24, y: 142, width: 358, height: 1))
-    separator.boxType = .separator
-    let appLabel = NSTextField(labelWithString: "应用")
-    appLabel.frame = NSRect(x: 24, y: 100, width: 90, height: 20)
-    picker.frame = NSRect(x: 132, y: 93, width: 254, height: 32)
-    picker.target = self
-    picker.action = #selector(changeApp)
-    let aliasLabel = NSTextField(labelWithString: "搜索别名")
-    aliasLabel.frame = NSRect(x: 24, y: 60, width: 90, height: 20)
-    aliases.frame = NSRect(x: 136, y: 55, width: 246, height: 28)
-    aliases.placeholderString = "例如：浏览器，工作"
-    aliases.usesSingleLineMode = true
-    aliases.delegate = self
-    aliases.setAccessibilityLabel("搜索别名")
-    let note = NSTextField(labelWithString: "多个别名用逗号分隔，清空即可移除。自动保存。")
-    note.frame = NSRect(x: 24, y: 16, width: 360, height: 20)
-    note.font = hint.font
-    note.textColor = .secondaryLabelColor
-    for view in [
-      label, record, hint, reset, separator, appLabel, picker, aliasLabel, aliases, note,
-    ] { contentView?.addSubview(view) }
-    finishRecording()
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(syncLogin),
+      name: NSApplication.didBecomeActiveNotification, object: NSApp)
   }
 
-  func updateApps(_ available: [Application], selected: Application? = nil) {
-    let target = selected ?? editingApp
-    apps = available.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    picker.removeAllItems()
-    for app in apps {
-      let entry = NSMenuItem(title: app.name, action: nil, keyEquivalent: "")
-      entry.toolTip = app.url.path
-      picker.menu?.addItem(entry)
-    }
-    picker.isEnabled = !apps.isEmpty
-    aliases.isEnabled = !apps.isEmpty
-    if apps.isEmpty { picker.addItem(withTitle: "正在加载应用…") }
-    picker.selectItem(at: apps.firstIndex { $0.id == target?.id } ?? 0)
-    changeApp()
+  @objc private func syncLogin() {
+    state.loginEnabled = SMAppService.mainApp.status == .enabled
   }
 
-  @objc private func changeApp() {
-    let index = picker.indexOfSelectedItem
-    let app = apps.indices.contains(index) ? apps[index] : nil
-    guard app?.id != editingApp?.id else { return }
-    editingApp = app
-    aliases.stringValue = app.map { preferences.aliases(for: $0).joined(separator: "，") } ?? ""
+  func updateApps(_ available: [Application]) {
+    guard let selected = state.selected else { return }
+    state.apps = available.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    if !available.contains(where: { $0.id == selected }) { state.select(state.apps.first?.id) }
   }
 
-  func controlTextDidChange(_ notification: Notification) {
-    guard let editingApp, (aliases.currentEditor() as? NSTextView)?.hasMarkedText() != true else {
-      return
-    }
-    preferences.setAliases(aliases.stringValue, for: editingApp)
+  private func resizeForm() {
+    guard contentView?.frame.height != state.contentHeight else { return }
+    let top = frame.maxY
+    setContentSize(NSSize(width: 420, height: state.contentHeight))
+    setFrameTopLeftPoint(NSPoint(x: frame.minX, y: top))
   }
 
   func show(apps: [Application], selected: Application?) {
-    updateApps(apps, selected: selected)
+    state.selected = selected?.id
+    updateApps(apps)
+    state.select(state.selected)
+    syncLogin()
+    state.syncMenuIcon()
+    finishRecording()
+    resizeForm()
     NSApp.activate()
     makeKeyAndOrderFront(nil)
   }
 
-  @objc private func startRecording() {
-    if recording {
-      finishRecording()
-      return
-    }
-    recording = true
-    record.title = "请按快捷键…"
-    hint.textColor = .secondaryLabelColor
-    hint.stringValue = "使用 ⌘、⌥ 或 ⌃ 搭配字母、数字或空格。按 Esc 取消。"
-  }
-
-  func finishRecording(error: String? = nil) {
-    recording = false
-    record.title = shortcut.current?.label ?? "录制快捷键"
-    let problem = error ?? (shortcut.current == nil ? "无法注册快捷键，请换一个组合。" : nil)
-    hint.textColor = problem == nil ? .secondaryLabelColor : .systemRed
-    hint.stringValue = problem ?? "点击快捷键可重新录制。"
-  }
-
-  @objc private func resetShortcut() { save(.standard) }
-
-  private func save(_ candidate: Shortcut) {
-    finishRecording(error: shortcut.register(candidate) ? nil : "无法使用 \(candidate.label)，请换一个组合。")
+  func finishRecording() {
+    state.recording = false
+    state.message = nil
   }
 
   override func resignKey() {
-    finishRecording()
+    state.recording = false
     super.resignKey()
   }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if !recording, let editor = aliases.currentEditor(),
+    if !recording, let editor = firstResponder as? NSTextView,
       event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
     {
       switch event.charactersIgnoringModifiers {
@@ -147,22 +245,22 @@ final class Settings: NSWindow, NSTextFieldDelegate {
   }
 
   override func sendEvent(_ event: NSEvent) {
-    if !recording, event.type == .keyDown, event.modifierFlags.contains(.command),
-      event.charactersIgnoringModifiers == "w"
-    {
-      performClose(nil)
-      return
-    }
-    guard recording, event.type == .keyDown else {
+    guard event.type == .keyDown else {
       super.sendEvent(event)
       return
     }
-    if event.keyCode == 53 {
-      finishRecording()
-    } else if let candidate = Shortcut.recorded(event) {
-      save(candidate)
+    if recording {
+      if event.keyCode == 53 {
+        finishRecording()
+      } else if let candidate = Shortcut.recorded(event) {
+        state.saveShortcut(candidate)
+      } else {
+        NSSound.beep()
+      }
+    } else if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "w" {
+      performClose(nil)
     } else {
-      NSSound.beep()
+      super.sendEvent(event)
     }
   }
 }
