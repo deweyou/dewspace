@@ -12,8 +12,9 @@ import Cocoa
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     launcher.showSettings = { [weak self] in self?.showSettings() }
-    status.button?.image = NSImage(
-      systemSymbolName: "sparkle.magnifyingglass", accessibilityDescription: "DewSpace")
+    status.button?.image = NSImage(named: "DewSpaceTemplate")
+      ?? NSImage(systemSymbolName: "sparkle.magnifyingglass", accessibilityDescription: "DewSpace")
+    status.button?.setAccessibilityLabel("DewSpace")
     let menu = NSMenu()
     menu.addItem(withTitle: "搜索应用", action: #selector(toggle), keyEquivalent: "").target = self
     menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",").target =
