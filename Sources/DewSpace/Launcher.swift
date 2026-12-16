@@ -71,7 +71,7 @@ private struct Matches: View {
                       HStack(spacing: 7) {
                         Text(app.name).font(.system(size: 16)).lineLimit(1)
                         if runningPaths.contains(app.url.path) {
-                          Circle().fill(.secondary).frame(width: 6, height: 6)
+                          Circle().fill(Color(nsColor: .systemGreen)).frame(width: 6, height: 6)
                             .accessibilityLabel("运行中")
                         }
                       }
