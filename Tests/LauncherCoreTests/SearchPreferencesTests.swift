@@ -28,3 +28,20 @@ import Testing
   #expect(restored.search("浏览器", in: apps).isEmpty)
   #expect(restored.search("c", in: [apps[0]]).first?.name == "Calculator")
 }
+
+@MainActor @Test func usageOnlyBreaksTiesAndLearnedShortcutsSurviveFiltering() throws {
+  let suite = UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let prefs = SearchPreferences(defaults: defaults)
+  let apps = ["Calendar", "Camera", "Music", "Google Chrome"].map {
+    Application(url: URL(filePath: "/\($0).app"), name: $0)
+  }
+  prefs.recordLaunch(apps[1], query: "cam")
+  #expect(prefs.search("ca", in: apps).first?.name == "Camera")
+  #expect(prefs.search("chr", in: apps).first?.name == "Google Chrome")
+  prefs.recordLaunch(apps[2], query: "c")
+  prefs.recordLaunch(apps[2], query: "c")
+  #expect(prefs.search("c", in: apps).first?.name == "Music")
+  #expect(prefs.search("ca", in: apps).first?.name == "Camera")
+}

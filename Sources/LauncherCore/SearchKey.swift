@@ -3,6 +3,7 @@ import Foundation
 struct SearchKey: Sendable {
   let text: String
   private let initials: String
+  private let words: [String]
   private let syllables: [String]
   private let pinyin: String
 
@@ -15,6 +16,18 @@ struct SearchKey: Sendable {
 
   init(_ name: String) {
     text = Self.normalize(name)
+    var tokens: [String] = []
+    var token = ""
+    for character in name {
+      let boundary = !character.isLetter && !character.isNumber
+      if boundary || (character.isUppercase && token.last?.isLowercase == true) {
+        if !token.isEmpty { tokens.append(Self.normalize(token)) }
+        token = ""
+      }
+      if !boundary { token.append(character) }
+    }
+    if !token.isEmpty { tokens.append(Self.normalize(token)) }
+    words = tokens
     if name.range(of: #"\p{Han}"#, options: .regularExpression) != nil {
       // Foundation reads 乐 in 音乐 as lè.
       let source = name.replacingOccurrences(of: "音乐", with: " yin yue ")
@@ -26,31 +39,25 @@ struct SearchKey: Sendable {
     } else {
       syllables = []
       pinyin = ""
-      var letters = ""
-      var previous: Character?
-      for character in name {
-        if character.isLetter || character.isNumber {
-          if previous == nil || (character.isUppercase && previous?.isLowercase == true) {
-            letters.append(character)
-          }
-          previous = character
-        } else {
-          previous = nil
-        }
-      }
-      initials = Self.normalize(letters)
+      initials = String(tokens.compactMap(\.first))
     }
   }
 
-  func rank(_ term: String) -> Int? {
+  func rank(_ term: String, learned: Bool = false) -> Int? {
     if text == term { return 0 }
     if pinyin == term || (initials == term && initials.count > 1) { return 1 }
     if text.hasPrefix(term) { return 2 }
     if pinyin.hasPrefix(term) || initials.hasPrefix(term) { return 3 }
+    if words.dropFirst().contains(where: { $0.hasPrefix(term) }) { return 3 }
+    if !learned, term.count == 1, let letter = term.first, letter.isASCII, letter.isLetter {
+      return nil
+    }
     if text.contains(term) { return 4 }
     if term.count < 2 { return nil }
     if matchesSyllables(term) { return 5 }
     if pinyin.contains(term) { return 6 }
+    // Two scattered letters were matching many unrelated long names.
+    if term.count == 2 && !learned && term.first != text.first { return nil }
     guard term.allSatisfy({ $0.isASCII && $0.isLetter || $0.isNumber }) else { return nil }
     var remaining = term[...]
     for character in text where character == remaining.first {

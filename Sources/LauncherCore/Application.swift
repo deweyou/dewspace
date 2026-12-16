@@ -17,20 +17,27 @@ public struct Application: Identifiable, Sendable {
   }
 
   static func search(
-    _ query: String, in apps: [Application], aliases: [String: [SearchKey]], preferred: String?
+    _ query: String, in apps: [Application], aliases: [String: [SearchKey]], preferred: String?,
+    usage: [String: Int] = [:]
   ) -> [Application] {
     let term = SearchKey.normalize(query)
     guard !term.isEmpty else { return [] }
     return apps.compactMap { app -> (Application, Int)? in
+      let learned = app.url.path == preferred
       let custom = aliases[app.url.path] ?? []
       if custom.contains(where: { $0.text == term }) { return (app, -2) }
-      guard let rank = (app.keys + custom).compactMap({ $0.rank(term) }).min() else { return nil }
+      guard let rank = (app.keys + custom).compactMap({ $0.rank(term, learned: learned) }).min()
+      else { return nil }
       if rank == 0 { return (app, -1) }
-      if app.url.path == preferred { return (app, 0) }
+      if learned { return (app, 0) }
       return (app, rank)
     }.sorted { lhs, rhs in
       if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
-      return lhs.0.name.localizedStandardCompare(rhs.0.name) == .orderedAscending
+      let left = usage[lhs.0.url.path, default: 0]
+      let right = usage[rhs.0.url.path, default: 0]
+      if left != right { return left > right }
+      let order = lhs.0.name.localizedStandardCompare(rhs.0.name)
+      return order == .orderedSame ? lhs.0.url.path < rhs.0.url.path : order == .orderedAscending
     }.map(\.0)
   }
 

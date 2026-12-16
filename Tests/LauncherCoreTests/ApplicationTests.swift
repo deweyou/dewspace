@@ -47,3 +47,12 @@ import Testing
   #expect(
     Application.search("trm", in: apps).map(\.name) == ["Trm", "TrmTool", "UltraTrm", "Terminal"])
 }
+@Test func singleLettersOnlyMatchWordStarts() {
+  let apps = ["Google Chrome", "Calculator", "Music", "Visual Studio Code"].map {
+    Application(url: URL(filePath: "/\($0).app"), name: $0)
+  }
+  #expect(
+    Application.search("c", in: apps).map(\.name) == [
+      "Calculator", "Google Chrome", "Visual Studio Code",
+    ])
+}

@@ -39,12 +39,18 @@ public final class SearchPreferences {
 
   public func search(_ query: String, in apps: [Application]) -> [Application] {
     let term = SearchKey.normalize(query)
+    guard !term.isEmpty else { return [] }
+    // Break ties using successful launches, with more weight on the last 20.
+    var usage: [String: Int] = [:]
+    for (index, choice) in choices.enumerated() {
+      if let path = choice["path"] { usage[path, default: 0] += index < 20 ? 3 : 1 }
+    }
     let recent = choices.lazy.filter { $0["query"] == term }.prefix(5).compactMap { $0["path"] }
     var counts = [String: Int]()
     for path in recent { counts[path, default: 0] += 1 }
     let preferred = recent.max { counts[$0, default: 0] < counts[$1, default: 0] }
     return Application.search(
       query, in: apps, aliases: aliasKeys,
-      preferred: preferred.flatMap { counts[$0, default: 0] >= 2 ? $0 : nil })
+      preferred: preferred.flatMap { counts[$0, default: 0] >= 2 ? $0 : nil }, usage: usage)
   }
 }
