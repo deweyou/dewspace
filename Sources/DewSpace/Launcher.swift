@@ -55,6 +55,32 @@ private struct Matches: View {
 
 final class Launcher: NSPanel, NSTextFieldDelegate {
   override var canBecomeKey: Bool { true }
+  var showSettings: (() -> Void)?
+
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+      switch event.charactersIgnoringModifiers {
+      case ",":
+        showSettings?()
+        return true
+      case "v":
+        field.currentEditor()?.paste(nil)
+        return true
+      case "c":
+        field.currentEditor()?.copy(nil)
+        return true
+      case "x":
+        field.currentEditor()?.cut(nil)
+        return true
+      case "a":
+        field.currentEditor()?.selectAll(nil)
+        return true
+      default: break
+      }
+    }
+    return super.performKeyEquivalent(with: event)
+  }
+
   private let field = NSTextField()
   private let glass = NSGlassEffectView()
   private let canvas = NSView()

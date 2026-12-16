@@ -2,18 +2,31 @@ import Cocoa
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
   private let launcher = Launcher()
+  private lazy var shortcut: GlobalShortcut = GlobalShortcut { [weak self] in
+    guard let self else { return }
+    if settings.recording { settings.finishRecording() } else { toggle() }
+  }
+  private lazy var settings: Settings = Settings(shortcut: shortcut)
   private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    launcher.showSettings = { [weak self] in self?.showSettings() }
     status.button?.image = NSImage(
       systemSymbolName: "sparkle.magnifyingglass", accessibilityDescription: "DewSpace")
     let menu = NSMenu()
     menu.addItem(withTitle: "搜索应用", action: #selector(toggle), keyEquivalent: "").target = self
+    menu.addItem(withTitle: "设置…", action: #selector(showSettings), keyEquivalent: ",").target =
+      self
     menu.addItem(.separator())
     menu.addItem(
       withTitle: "退出 DewSpace", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     status.menu = menu
-    launcher.toggle()
+    if shortcut.restore() { launcher.toggle() } else { showSettings() }
+  }
+
+  @objc private func showSettings() {
+    launcher.orderOut(nil)
+    settings.show()
   }
 
   @objc private func toggle() { launcher.toggle() }

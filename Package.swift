@@ -7,6 +7,6 @@ let package = Package(
     targets: [
         .target(name: "LauncherCore"),
         .executableTarget(name: "DewSpace", dependencies: ["LauncherCore"]),
-        .testTarget(name: "LauncherCoreTests", dependencies: ["LauncherCore"])
+        .testTarget(name: "LauncherCoreTests", dependencies: ["LauncherCore", "DewSpace"])
     ]
 )
