@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 256 256">
+  <defs>
+    <path id="key" d="M40 171 A11 11 0 0 1 62 171 V180 Q62 185 66 187 C100 205 156 205 190 187 Q194 185 194 180 V171 A11 11 0 0 1 216 171 V184 C216 209 172 221 128 221 C84 221 40 209 40 184Z"/>
+    <linearGradient id="glass">
+      <stop stop-color="#63b7ff"/>
+      <stop offset=".52" stop-color="#849fff"/>
+      <stop offset="1" stop-color="#ac84ee"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".53"/>
+      <stop offset=".26" stop-color="white" stop-opacity="0"/>
+      <stop offset=".83" stop-color="white" stop-opacity="0"/>
+      <stop offset="1" stop-color="white" stop-opacity=".49"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#key" stroke="white" stroke-opacity=".12" stroke-width="4"/>
+  <use xlink:href="#key" stroke="white" stroke-opacity=".85" stroke-width="1.5"/>
+  <use xlink:href="#key" fill="url(#glass)"/>
+  <use xlink:href="#key" fill="url(#shine)"/>
+</svg>

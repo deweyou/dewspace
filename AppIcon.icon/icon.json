@@ -1,32 +1,14 @@
 {
   "fill-specializations": [
-    { "value": { "solid": "srgb:0.89000,0.91000,0.94000,1.00000" } },
-    { "appearance": "dark", "value": { "solid": "srgb:0.14000,0.14000,0.16000,1.00000" } }
+    { "value": { "solid": "srgb:0.88000,0.90000,0.93000,1.00000" } },
+    { "appearance": "dark", "value": { "solid": "srgb:0.14000,0.14000,0.17000,1.00000" } }
   ],
   "groups": [{
     "layers": [
-      {
-        "image-name": "Light.png",
-        "name": "Light",
-        "opacity-specializations": [
-          { "value": 1 },
-          { "appearance": "dark", "value": 0 }
-        ],
-        "glass": false,
-        "position": { "scale": 1.25, "translation-in-points": [6, -18] }
-      },
-      {
-        "image-name": "Dark.png",
-        "name": "Dark",
-        "glass": false,
-        "opacity-specializations": [
-          { "value": 0 },
-          { "appearance": "dark", "value": 1 }
-        ],
-        "position": { "scale": 1.25, "translation-in-points": [6, -18] }
-      }
+      { "name": "Dew", "image-name": "Dew.svg", "glass": true },
+      { "name": "Space", "image-name": "Space.svg", "glass": true }
     ],
-    "shadow": { "kind": "neutral", "opacity": 0 },
+    "shadow": { "kind": "neutral", "opacity": 0.45 },
     "specular": false
   }],
   "supported-platforms": { "squares": ["macOS"] }
