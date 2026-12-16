@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 326 + (selected == nil ? 0 : 96) + (hasHint ? 30 : 0)
+    return 402 + (selected == nil ? 0 : 116) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -94,11 +94,11 @@ private final class SettingsState {
 
 private struct SettingLabel: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
-    HStack(spacing: 9) {
+    HStack(spacing: 12) {
       configuration.icon.frame(width: 18).foregroundStyle(.secondary)
       configuration.title
     }
-    .frame(minHeight: 22)
+    .frame(minHeight: 32)
   }
 }
 
@@ -110,9 +110,9 @@ private struct SettingsForm: View {
   var body: some View {
     // The grouped form already includes a 20 pt top inset.
     VStack(spacing: -20) {
-      HStack(spacing: 9) {
+      HStack(spacing: 12) {
         DewSpaceMark(size: 34, active: true, presentation: state.presentation)
-          .frame(width: 34, height: 78)
+          .frame(width: 34, height: 96)
         Text(verbatim: "DewSpace")
           .font(.system(size: 22, weight: .semibold, design: .rounded))
       }
@@ -160,13 +160,16 @@ private struct SettingsForm: View {
         } label: {
           Label("Launcher shortcut", systemImage: "keyboard")
         }
+        .padding(.horizontal, 8)
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: state.toggleLogin)) {
           Label("Launch at login", systemImage: "power")
         }
+        .padding(.horizontal, 8)
         Toggle(isOn: Binding(get: { state.menuVisible }, set: state.setMenuVisible)) {
           Label("Show menu bar icon", systemImage: "menubar.rectangle")
         }
         .disabled(state.current == nil)
+        .padding(.horizontal, 8)
       } footer: {
         if state.recording {
           Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
@@ -186,6 +189,7 @@ private struct SettingsForm: View {
         } label: {
           Label("Language", systemImage: "globe")
         }
+        .padding(.horizontal, 8)
         Picker(selection: $display.theme) {
           Text("System").tag(AppTheme.system)
           Text("Light").tag(AppTheme.light)
@@ -194,7 +198,9 @@ private struct SettingsForm: View {
           Label("Appearance", systemImage: "circle.lefthalf.filled")
         }
         .pickerStyle(.segmented)
+        .padding(.horizontal, 8)
       }
+
       if state.selected != nil {
         Section {
           Picker(selection: Binding(get: { state.selected }, set: state.select)) {
@@ -204,16 +210,19 @@ private struct SettingsForm: View {
           } label: {
             Label("App", systemImage: "app")
           }
+          .padding(.horizontal, 8)
           TextField(
             text: Binding(get: { state.aliases }, set: state.saveAliases),
             prompt: Text("Separate aliases with commas")
           ) {
             Label("Search aliases", systemImage: "tag")
           }
+          .padding(.horizontal, 8)
         }
       }
     }
     .formStyle(.grouped)
+    .padding(.horizontal, 10)
     .scrollContentBackground(.hidden)
     .labelStyle(SettingLabel())
     .toggleStyle(.switch)
@@ -243,7 +252,7 @@ final class Settings: NSWindow {
     self.display = display
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 420, height: state.contentHeight),
+      contentRect: NSRect(x: 0, y: 0, width: 488, height: state.contentHeight),
       styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
     titleVisibility = .hidden
     titlebarAppearsTransparent = true
@@ -278,7 +287,7 @@ final class Settings: NSWindow {
   private func resizeForm() {
     guard contentView?.frame.height != state.contentHeight else { return }
     let top = frame.maxY
-    setContentSize(NSSize(width: 420, height: state.contentHeight))
+    setContentSize(NSSize(width: frame.width, height: state.contentHeight))
     setFrameTopLeftPoint(NSPoint(x: frame.minX, y: top))
   }
 
