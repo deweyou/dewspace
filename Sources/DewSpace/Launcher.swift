@@ -82,7 +82,7 @@ private struct Matches: View {
             }
           }
           .onChange(of: selection) { reader.scrollTo(selection) }
-          .onChange(of: apps.first?.id) { reader.scrollTo(0) }
+          .onChange(of: apps.first?.id) { reader.scrollTo(selection) }
           .padding(.vertical, Layout.resultInset)
         }
       }
@@ -136,7 +136,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     isVisible && matches.indices.contains(selection) ? matches[selection] : nil
   }
   private var loaded = false
-  private var lastRefresh = Date.distantPast
+  private let monitor = ApplicationMonitor()
   private var top: CGFloat = 0
   private var maxRows = 7
   private let header: CGFloat = 60
@@ -192,19 +192,19 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       x: 64, y: ((header - fieldHeight) / 2).rounded(), width: 548, height: fieldHeight)
     field.autoresizingMask = [.width, .minYMargin]
     canvas.addSubview(field)
-    refresh()
+    monitor.onApplications = { [weak self] in self?.updateApplications($0) }
+    monitor.refreshIfNeeded()
   }
 
-  private func refresh() {
-    guard Date().timeIntervalSince(lastRefresh) > 60 else { return }
-    lastRefresh = Date()
-    Task {
-      apps = await Task.detached(priority: .utility) { Application.installed() }.value
-      loaded = true
-      onIndexLoaded?(apps)
-      // Keep an existing selection stable until the next edit.
-      if isVisible && matches.isEmpty { search() }
-    }
+  private func updateApplications(_ updated: [Application]) {
+    let previous = selectedApp?.id
+    apps = updated
+    loaded = true
+    onIndexLoaded?(apps)
+    guard isVisible, !displayedQuery.isEmpty else { return }
+    matches = preferences.search(displayedQuery, in: apps)
+    selection = matches.firstIndex { $0.id == previous } ?? 0
+    render()
   }
 
   func toggle() {
@@ -230,7 +230,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     search()
     makeKeyAndOrderFront(nil)
     makeFirstResponder(field)
-    if loaded { refresh() }
+    monitor.refreshIfNeeded()
   }
 
   override func resignKey() {

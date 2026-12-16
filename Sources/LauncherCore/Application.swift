@@ -45,7 +45,9 @@ public struct Application: Identifiable, Sendable {
     URL(filePath: "/Applications"), URL(filePath: "/System/Applications"),
     URL.homeDirectory.appending(path: "Applications"),
   ]
-  public static func installed(extraURLs: [URL] = []) -> [Application] {
+  public static func installed(roots: [URL] = Application.roots, extraURLs: [URL] = [])
+    -> [Application]
+  {
     let finder = URL(filePath: "/System/Library/CoreServices/Finder.app")
     return scan(roots, extraURLs: [finder] + extraURLs)
   }
