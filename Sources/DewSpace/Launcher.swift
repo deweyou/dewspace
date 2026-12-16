@@ -8,6 +8,38 @@ private enum Layout {
   static let rowHeight: CGFloat = 48
 }
 
+private final class GlassTint: NSView {
+  var offsetFromTop: CGFloat = 0
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    needsDisplay = true
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    let colors =
+      dark
+      ? [
+        NSColor(red: 0.14, green: 0.47, blue: 1, alpha: 0.06),
+        NSColor(red: 0.43, green: 0.35, blue: 0.94, alpha: 0.05),
+        NSColor(red: 0.74, green: 0.39, blue: 0.93, alpha: 0.05),
+      ]
+      : [
+        NSColor(red: 0.02, green: 0.50, blue: 1, alpha: 0.06),
+        NSColor(red: 0.55, green: 0.42, blue: 1, alpha: 0.04),
+        NSColor(red: 1, green: 0.32, blue: 0.55, alpha: 0.055),
+      ]
+
+    // Anchor both slices to the search field so changing row count never shifts the tint.
+    let top = bounds.maxY + offsetFromTop
+    NSGradient(colors: colors)?.draw(
+      from: NSPoint(x: 0, y: top - bounds.width * 0.4),
+      to: NSPoint(x: bounds.width, y: top),
+      options: [.drawsBeforeStartingLocation, .drawsAfterEndingLocation])
+  }
+}
+
 private struct Matches: View {
   let apps: [Application]
   let selection: Int
@@ -56,7 +88,7 @@ private struct Matches: View {
       }
     }
     .padding(.horizontal, Layout.resultInset)
-    .background(Color(nsColor: .windowBackgroundColor).opacity(0.22))
+    .background(Color(nsColor: .windowBackgroundColor).opacity(0.10))
   }
 }
 
@@ -91,7 +123,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private let field = NSTextField()
   private let resultGlass = NSGlassEffectView()
   private let gap: CGFloat = 10
-  private let canvas = NSView()
+  private let canvas = GlassTint()
+  private let resultTint = GlassTint()
   private var results: NSHostingView<Matches>?
   private var apps: [Application] = []
   private var matches: [Application] = []
@@ -125,6 +158,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     resultGlass.layer?.cornerCurve = .continuous
     resultGlass.layer?.cornerRadius = Layout.panelRadius
     resultGlass.layer?.masksToBounds = true
+    resultTint.offsetFromTop = header + gap
+    resultTint.autoresizingMask = [.width, .height]
+    resultGlass.contentView = resultTint
     resultGlass.isHidden = true
     container.addSubview(resultGlass)
     canvas.frame = glass.bounds
@@ -213,11 +249,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       NSRect(x: frame.minX, y: top - total, width: frame.width, height: total), display: false)
     guard !empty else {
       resultGlass.isHidden = true
-      resultGlass.contentView = nil
+      results?.removeFromSuperview()
       results = nil
       return
     }
     resultGlass.frame = NSRect(x: 0, y: 0, width: frame.width, height: height)
+    resultTint.frame = resultGlass.bounds
     resultGlass.isHidden = false
     let message =
       !loaded ? "正在加载应用…" : apps.isEmpty ? "未能读取应用，请重新唤起" : matches.isEmpty ? "未找到应用" : nil
@@ -231,7 +268,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       host.sizingOptions = []
       host.frame = resultGlass.bounds
       host.autoresizingMask = [.width, .height]
-      resultGlass.contentView = host
+      resultTint.addSubview(host)
       results = host
     }
   }
