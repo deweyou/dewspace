@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 408 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
+    return 288 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -92,47 +92,12 @@ private final class SettingsState {
   }
 }
 
-private struct SettingLabel: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    HStack(spacing: 12) {
-      configuration.icon.frame(width: 18).foregroundStyle(.secondary)
-      configuration.title
-    }
-    .frame(minHeight: 26)
-  }
-}
-
 private struct SettingsForm: View {
-  @Environment(\.colorScheme) private var colorScheme
   let state: SettingsState
   @Bindable var display: DisplayPreferences
   let resize: () -> Void
 
   var body: some View {
-    VStack(spacing: 0) {
-      DewSpaceMark(size: 60, active: true, presentation: state.presentation)
-        .frame(width: 60, height: 128)
-        .offset(y: 12)
-        // Keep the full drop trajectory while sharing the form's top inset.
-        .padding(.bottom, -16)
-      controls
-    }
-    .ignoresSafeArea(.container, edges: .top)
-    .background {
-      let dark = colorScheme == .dark
-      RadialGradient(
-        colors: dark
-          ? [Color(white: 0.185), Color(white: 0.095)]
-          : [Color(white: 1), Color(white: 0.975)],
-        center: .top, startRadius: 30, endRadius: 235
-      )
-      .ignoresSafeArea()
-    }
-    .environment(\.locale, Locale(identifier: state.language.rawValue))
-    .onChange(of: state.contentHeight) { resize() }
-  }
-
-  private var controls: some View {
     Form {
       Section {
         LabeledContent {
@@ -154,21 +119,17 @@ private struct SettingsForm: View {
               state.recording
                 ? state.language.text("Press keys…")
                 : state.current?.label ?? state.language.text("Record shortcut"))
-              .frame(minWidth: 92)
+              .frame(minWidth: 68)
           }
           .help("Click to record a shortcut")
         } label: {
-          Label("Launcher shortcut", systemImage: "keyboard")
+          HStack(spacing: 9) {
+            DewSpaceMark(size: 22, active: true, presentation: state.presentation)
+              .frame(width: 22, height: 44)
+              .frame(height: 26)
+            Text("Launcher shortcut").fontWeight(.medium)
+          }
         }
-        .padding(.horizontal, 8)
-        Toggle(isOn: Binding(get: { state.loginEnabled }, set: state.toggleLogin)) {
-          Label("Launch at login", systemImage: "power")
-        }
-        .padding(.horizontal, 8)
-        Toggle(isOn: Binding(get: { state.menuVisible }, set: state.setMenuVisible)) {
-          Label("Show menu bar icon", systemImage: "menubar.rectangle")
-        }
-        .disabled(state.current == nil)
         .padding(.horizontal, 8)
       } footer: {
         if state.recording {
@@ -183,12 +144,23 @@ private struct SettingsForm: View {
       }
 
       Section {
+        Toggle(isOn: Binding(get: { state.loginEnabled }, set: state.toggleLogin)) {
+          Text("Launch at login").frame(minHeight: 24)
+        }
+        .padding(.horizontal, 8)
+        Toggle(isOn: Binding(get: { state.menuVisible }, set: state.setMenuVisible)) {
+          Text("Show menu bar icon").frame(minHeight: 24)
+        }
+        .disabled(state.current == nil)
+        .padding(.horizontal, 8)
+      }
+      Section {
         Picker(selection: $display.language) {
           Text("System").tag(AppLanguage.system)
           Text(verbatim: "简体中文").tag(AppLanguage.chinese)
           Text(verbatim: "English").tag(AppLanguage.english)
         } label: {
-          Label("Language", systemImage: "globe")
+          Text("Language").frame(minHeight: 24)
         }
         .padding(.horizontal, 8)
         Picker(selection: $display.theme) {
@@ -196,7 +168,7 @@ private struct SettingsForm: View {
           Text("Light").tag(AppTheme.light)
           Text("Dark").tag(AppTheme.dark)
         } label: {
-          Label("Appearance", systemImage: "circle.lefthalf.filled")
+          Text("Appearance").frame(minHeight: 24)
         }
         .padding(.horizontal, 8)
       }
@@ -208,14 +180,14 @@ private struct SettingsForm: View {
               Text(app.name).tag(Optional(app.id)).help(app.url.path)
             }
           } label: {
-            Label("App", systemImage: "app")
+            Text("App").frame(minHeight: 24)
           }
           .padding(.horizontal, 8)
           TextField(
             text: Binding(get: { state.aliases }, set: state.saveAliases),
             prompt: Text("Separate aliases with commas")
           ) {
-            Label("Search aliases", systemImage: "tag")
+            Text("Search aliases").frame(minHeight: 24)
           }
           .padding(.horizontal, 8)
         }
@@ -223,7 +195,9 @@ private struct SettingsForm: View {
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
-    .labelStyle(SettingLabel())
+    .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
+    .environment(\.locale, Locale(identifier: state.language.rawValue))
+    .onChange(of: state.contentHeight) { resize() }
     .toggleStyle(.switch)
     .scrollBounceBehavior(.basedOnSize)
   }
@@ -251,9 +225,8 @@ final class Settings: NSWindow {
     self.display = display
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 468, height: state.contentHeight),
-      styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
-    titleVisibility = .hidden
+      contentRect: NSRect(x: 0, y: 0, width: 432, height: state.contentHeight),
+      styleMask: [.titled, .closable], backing: .buffered, defer: false)
     titlebarAppearsTransparent = true
     titlebarSeparatorStyle = .none
     refreshLanguage()
@@ -303,7 +276,7 @@ final class Settings: NSWindow {
     NSApp.activate()
     makeKeyAndOrderFront(nil)
     guard opening else { return }
-    // Mount the header before changing the keyframe trigger on first presentation.
+    // Mount the shortcut row before changing the keyframe trigger on first presentation.
     contentView?.layoutSubtreeIfNeeded()
     contentView?.displayIfNeeded()
     state.presentation += 1
