@@ -39,3 +39,15 @@
 "Couldn’t check for updates. Try again later." = "Couldn’t check for updates. Try again later.";
 "OK" = "OK";
 "Release notes unavailable." = "Release notes unavailable.";
+"Translate" = "Translate";
+"Enter text to translate" = "Enter text to translate";
+"English → Chinese" = "English → Chinese";
+"Chinese → English" = "Chinese → English";
+"Copy" = "Copy";
+"Retry" = "Retry";
+"Translating…" = "Translating…";
+"Open in Baidu" = "Open in Baidu";
+"Send the original text to Baidu in your browser" = "Send the original text to Baidu in your browser";
+"Google unavailable. Download English and Chinese in System Settings → General → Language & Region → Translation Languages." = "Google unavailable. Download English and Chinese in System Settings → General → Language & Region → Translation Languages.";
+"Translation failed. Press Return to retry." = "Translation failed. Press Return to retry.";
+"Google is rate limiting requests. Try later or download English and Chinese for Apple Translation in System Settings." = "Google is rate limiting requests. Try later or download English and Chinese for Apple Translation in System Settings.";

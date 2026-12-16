@@ -147,7 +147,13 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
         field.currentEditor()?.paste(nil)
         return true
       case "c":
-        field.currentEditor()?.copy(nil)
+        if translating, field.currentEditor()?.selectedRange.length == 0,
+          translation.output != nil
+        {
+          copyTranslation()
+        } else {
+          field.currentEditor()?.copy(nil)
+        }
         return true
       case "x":
         field.currentEditor()?.cut(nil)
@@ -162,7 +168,14 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private var language = AppLanguage.system.resolved()
-  private let field = NSTextField()
+  let field = NSTextField()
+  private let translate: (TranslationQuery) async throws -> TranslationState
+  private let pasteboard: NSPasteboard
+  private var translating = false
+  private(set) var translation = TranslationState.ready
+  private var translationTask: Task<Void, Never>?
+  private var translationView: NSHostingView<TranslationView>?
+  private lazy var badge = NSHostingView(rootView: TranslationBadge(language: language))
   private let mark = NSHostingView(rootView: DewSpaceMark())
   private let resultGlass = NSGlassEffectView()
   private let gap: CGFloat = 10
@@ -191,7 +204,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private var displayedQuery = ""
   var selectedApp: Application? {
     guard isVisible, matches.indices.contains(selection),
-      case .app(let app) = matches[selection] else { return nil }
+      case .app(let app) = matches[selection]
+    else { return nil }
     return app
   }
   private var loaded = false
@@ -200,7 +214,14 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private var maxRows = 7
   private let header: CGFloat = 60
 
-  init() {
+  init(
+    pasteboard: NSPasteboard = .general,
+    translate: @escaping (TranslationQuery) async throws -> TranslationState = {
+      try await Translator.translate($0)
+    }
+  ) {
+    self.pasteboard = pasteboard
+    self.translate = translate
     super.init(
       contentRect: NSRect(x: 0, y: 0, width: 640, height: header),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -248,6 +269,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       x: 64, y: ((header - fieldHeight) / 2).rounded(), width: 548, height: fieldHeight)
     field.autoresizingMask = [.width, .minYMargin]
     canvas.addSubview(field)
+    badge.isHidden = true
+    canvas.addSubview(badge)
     monitor.onRunningPaths = { [weak self] paths in
       guard let self, paths != runningPaths else { return }
       runningPaths = paths
@@ -262,7 +285,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     apps = updated
     loaded = true
     onIndexLoaded?(apps)
-    guard isVisible, !commandMode, !displayedQuery.isEmpty else { return }
+    guard isVisible, !translating, !commandMode, !displayedQuery.isEmpty else { return }
     matches = preferences.search(displayedQuery, in: apps).map(LauncherMatch.app)
     selection = matches.firstIndex { $0.id == previous } ?? 0
     render()
@@ -272,6 +295,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     guard language != newLanguage else { return }
     language = newLanguage
     field.placeholderString = language.text("Search")
+    updateFieldLayout()
     if isVisible { render() }
   }
 
@@ -304,7 +328,19 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   override func orderOut(_ sender: Any?) {
-    if isVisible { history.finish(displayedQuery) }
+    if translating {
+      translationTask?.cancel()
+      translationTask = nil
+      displayedQuery = ""
+      field.stringValue = ""
+      translationView?.removeFromSuperview()
+      translationView = nil
+      translating = false
+      translation = .ready
+      updateFieldLayout()
+    } else if isVisible {
+      history.finish(displayedQuery)
+    }
     super.orderOut(sender)
   }
 
@@ -353,7 +389,71 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   private func search() {
     history.stopBrowsing()
-    displayResults(for: searchText)
+    let query = searchText
+    if translating {
+      translationTask?.cancel()
+      translationTask = nil
+      translation = .ready
+      displayedQuery = query
+      render()
+    } else if (field.currentEditor() as? NSTextView)?.hasMarkedText() != true,
+      let input = SlashCommand.translationInput(query)
+    {
+      setTranslationMode(true, input: input)
+    } else {
+      displayResults(for: query)
+    }
+  }
+
+  private func updateFieldLayout() {
+    mark.isHidden = translating
+    badge.isHidden = !translating
+    badge.rootView = TranslationBadge(language: language)
+    let size = badge.fittingSize
+    badge.frame = NSRect(
+      x: 18, y: (header - size.height) / 2, width: size.width, height: size.height)
+    let x = translating ? badge.frame.maxX + 10 : 64
+    field.frame.size.width = canvas.bounds.width - x - 28
+    field.frame.origin.x = x
+    field.placeholderString = language.text(translating ? "Enter text to translate" : "Search")
+  }
+
+  private func setTranslationMode(_ enabled: Bool, input: String = "") {
+    translating = enabled
+    matches = []
+    commandMode = false
+    updateFieldLayout()
+    field.stringValue = input
+    field.currentEditor()?.undoManager?.removeAllActions()
+    if let editor = field.currentEditor() as? NSTextView {
+      editor.string = input
+      editor.setSelectedRange(NSRange(location: input.utf16.count, length: 0))
+    }
+    search()
+  }
+
+  private func copyTranslation() {
+    guard let output = translation.output else { return }
+    pasteboard.clearContents()
+    pasteboard.setString(output, forType: .string)
+  }
+
+  private func submitTranslation() {
+    if translation.output != nil {
+      copyTranslation()
+      orderOut(nil)
+      return
+    }
+    let query = TranslationQuery(displayedQuery)
+    guard !query.text.isEmpty, translation != .loading else { return }
+    translation = .loading
+    render()
+    translationTask = Task { [weak self, translate] in
+      let result = (try? await translate(query)) ?? .failed
+      guard !Task.isCancelled, let self else { return }
+      translation = result
+      render()
+    }
   }
 
   private func displayResults(for query: String) {
@@ -362,7 +462,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     displayedQuery = query
     let commands = SlashCommand.matches(query)
     commandMode = commands != nil
-    matches = commands?.map(LauncherMatch.command)
+    matches =
+      commands?.map(LauncherMatch.command)
       ?? preferences.search(query, in: apps).map(LauncherMatch.app)
     render()
   }
@@ -374,12 +475,27 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   private func render() {
     let empty = displayedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    let height: CGFloat =
-      empty
-      ? 0 : CGFloat(max(1, min(matches.count, maxRows))) * Layout.rowHeight + 2 * Layout.resultInset
+    let height: CGFloat
+    if translating {
+      switch translation {
+      case .ready, .loading: height = 54
+      case .translated(let text, _):
+        let bounds = (text as NSString).boundingRect(
+          with: NSSize(width: max(1, frame.width - 60), height: 1000),
+          options: [.usesLineFragmentOrigin, .usesFontLeading],
+          attributes: [.font: NSFont.systemFont(ofSize: 20)])
+        height = min(240, max(96, ceil(bounds.height) + 70))
+      case .missingLanguages, .rateLimited, .failed: height = 118
+      }
+    } else {
+      height =
+        CGFloat(max(1, min(matches.count, maxRows))) * Layout.rowHeight + 2 * Layout.resultInset
+    }
     let total = header + (empty ? 0 : gap + height)
     setFrame(
       NSRect(x: frame.minX, y: top - total, width: frame.width, height: total), display: false)
+    translationView?.removeFromSuperview()
+    translationView = nil
     guard !empty else {
       resultGlass.isHidden = true
       results?.removeFromSuperview()
@@ -389,6 +505,20 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     resultGlass.frame = NSRect(x: 0, y: 0, width: frame.width, height: height)
     resultTint.frame = resultGlass.bounds
     resultGlass.isHidden = false
+    if translating {
+      results?.removeFromSuperview()
+      results = nil
+      let view = TranslationView(
+        query: TranslationQuery(displayedQuery), state: translation,
+        language: language
+      ) { [weak self] in self?.submitTranslation() }
+      let host = NSHostingView(rootView: view)
+      host.sizingOptions = []
+      host.frame = resultTint.bounds
+      resultTint.addSubview(host)
+      translationView = host
+      return
+    }
     let message: String?
     if commandMode {
       message = matches.isEmpty ? language.text("No commands found") : nil
@@ -423,12 +553,18 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     case #selector(NSResponder.cancelOperation(_:)): orderOut(nil)
     case #selector(NSResponder.insertNewline(_:)):
       if NSApp.currentEvent?.isARepeat == true { return true }
-      if history.preview != nil {
+      if translating {
+        submitTranslation()
+      } else if history.preview != nil {
         search()
       } else if matches.indices.contains(selection) {
         execute(matches[selection])
       }
+    case #selector(NSResponder.deleteBackward(_:)):
+      guard translating, textView.string.isEmpty else { return false }
+      setTranslationMode(false)
     case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.moveUp(_:)):
+      guard !translating else { return false }
       let up = command == #selector(NSResponder.moveUp(_:))
       if let query = up ? history.previous(from: textView.string) : history.next() {
         // Only update the editor. The active search stays empty until Return or an edit.
@@ -449,6 +585,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   private func execute(_ item: LauncherMatch) {
     switch item {
+    case .command(.translate): setTranslationMode(true)
     case .command(.settings): showSettings?()
     case .app(let app): launch(app)
     }
