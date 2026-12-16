@@ -6,7 +6,8 @@ import Cocoa
     guard let self else { return }
     if settings.recording { settings.finishRecording() } else { toggle() }
   }
-  private lazy var settings: Settings = Settings(shortcut: shortcut)
+  private lazy var settings: Settings = Settings(
+    shortcut: shortcut, preferences: launcher.preferences)
   private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -25,8 +26,12 @@ import Cocoa
   }
 
   @objc private func showSettings() {
+    let selected = launcher.selectedApp
     launcher.orderOut(nil)
-    settings.show()
+    settings.show(apps: launcher.apps, selected: selected)
+    launcher.onIndexLoaded = { [weak settings] apps in
+      settings?.updateApps(apps)
+    }
   }
 
   @objc private func toggle() { launcher.toggle() }

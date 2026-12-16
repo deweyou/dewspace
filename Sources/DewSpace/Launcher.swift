@@ -131,6 +131,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private(set) var apps: [Application] = []
   private var matches: [Application] = []
   private var selection = 0
+  var selectedApp: Application? {
+    isVisible && matches.indices.contains(selection) ? matches[selection] : nil
+  }
   private var loaded = false
   private var lastRefresh = Date.distantPast
   private var top: CGFloat = 0
