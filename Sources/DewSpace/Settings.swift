@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 332 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
+    return 352 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -124,6 +124,18 @@ private struct ShortcutKeys: View {
   }
 }
 
+struct SettingsRowIcon: View {
+  let symbol: String
+
+  var body: some View {
+    Image(systemName: symbol)
+      .font(.system(size: 15, weight: .medium))
+      .foregroundStyle(.secondary)
+      .frame(width: 24, height: 24)
+      .accessibilityHidden(true)
+  }
+}
+
 private struct SettingsForm: View {
   let state: SettingsState
   @Bindable var display: DisplayPreferences
@@ -131,11 +143,7 @@ private struct SettingsForm: View {
 
   private func rowLabel(_ title: LocalizedStringKey, symbol: String) -> some View {
     HStack(spacing: 10) {
-      Image(systemName: symbol)
-        .font(.system(size: 15, weight: .medium))
-        .foregroundStyle(.secondary)
-        .frame(width: 24, height: 24)
-        .accessibilityHidden(true)
+      SettingsRowIcon(symbol: symbol)
       Text(title)
     }
   }
@@ -239,9 +247,12 @@ private struct SettingsForm: View {
           .padding(.horizontal, 8)
         }
       }
+      Section {
+        VersionFooter(language: state.language)
+          .padding(.horizontal, 8)
+      }
     }
     .formStyle(.grouped)
-    .safeAreaInset(edge: .bottom, spacing: 0) { VersionFooter(language: state.language) }
     .scrollContentBackground(.hidden)
     .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
     .environment(\.locale, Locale(identifier: state.language.rawValue))

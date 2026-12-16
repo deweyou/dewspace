@@ -21,10 +21,10 @@ struct VersionFooter: View {
   @State private var canCheck = false
 
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: 10) {
+      SettingsRowIcon(symbol: "info.circle")
       Text(verbatim: "v\(AppBuild.version) (\(AppBuild.number))")
         .monospacedDigit()
-        .foregroundStyle(.secondary)
       Spacer(minLength: 4)
       Button("Release Notes") { showingNotes.toggle() }
         .buttonStyle(.borderless)
@@ -50,8 +50,6 @@ struct VersionFooter: View {
     .buttonStyle(.bordered)
     .controlSize(.small)
     .font(.callout)
-    .padding(.horizontal, 22)
-    .padding(.bottom, 16)
   }
 
   private var notes: String {
