@@ -4,11 +4,11 @@
 
 | 命令 | 应用 | 默认快捷键 | 更新 |
 | --- | --- | --- | --- |
-| `make run` | DewSpace Dev，`dev.deweyou.dewspace.dev` | ⌃⇧Space | 查看 GitHub 发布页 |
-| `make production` | 本地 DewSpace，`dev.deweyou.dewspace` | ⇧⌘Space | 查看 GitHub 发布页 |
-| `make release` | 正式签名的 DewSpace，同正式 Bundle ID | ⇧⌘Space | 在设置中手动检查更新 |
+| `make run` | DewSpace Dev，`dev.deweyou.dewspace.dev` | ⌃⇧Space | 仅检查正式版，不安装 |
+| `make production` | 本地 DewSpace，`dev.deweyou.dewspace` | ⇧⌘Space | 仅检查正式版，不安装 |
+| `make release` | 正式签名的 DewSpace，同正式 Bundle ID | ⇧⌘Space | 通过 Sparkle 检查并安装更新 |
 
-`make build` 仅构建 Dev。两个本地包位于 `.build/`。Dev 与正式版的偏好设置、别名和历史记录独立。本地 production 和已安装的正式版共享数据和快捷键，请避免同时启动。
+`make build` 仅构建 Dev。设置与菜单栏均可手动检查更新。Dev 和本地 production 只读取 Latest 的 appcast 版本信息，按构建号比较，不执行下载或安装。两个本地包位于 `.build/`。Dev 与正式版的偏好设置、别名和历史记录独立。本地 production 和已安装的正式版共享数据和快捷键，请避免同时启动。
 
 ## 准备版本
 

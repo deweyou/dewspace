@@ -31,5 +31,11 @@
 "No commands found" = "未找到命令";
 "Release Notes" = "更新日志";
 "Check for Updates…" = "检查更新…";
-"View Releases" = "查看发布页";
+"Checking…" = "正在检查…";
+"No stable release available yet." = "暂无正式版。";
+"No newer version available." = "暂无新版本。";
+"DewSpace %@ is available." = "发现新版本 DewSpace %@。";
+"This build checks for updates only." = "当前构建仅检查更新，不会安装。";
+"Couldn’t check for updates. Try again later." = "检查更新失败，请稍后重试。";
+"OK" = "好";
 "Release notes unavailable." = "暂无更新日志。";

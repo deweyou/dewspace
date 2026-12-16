@@ -1,6 +1,6 @@
 import Cocoa
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   private let display = DisplayPreferences()
   private let launcher = Launcher()
   private lazy var shortcut: GlobalShortcut = GlobalShortcut { [weak self] in
@@ -17,7 +17,7 @@ import Cocoa
       ?? NSImage(systemSymbolName: "sparkle.magnifyingglass", accessibilityDescription: "DewSpace")
     status.button?.setAccessibilityLabel(AppBuild.name)
     status.button?.toolTip = AppBuild.name
-    _ = AppBuild.updater
+    _ = UpdateCheck.shared
     display.onChange = { [weak self] in self?.refreshDisplay() }
     NotificationCenter.default.addObserver(
       self, selector: #selector(refreshDisplay),
@@ -47,12 +47,28 @@ import Cocoa
     menu.addItem(
       withTitle: language.text("Settings…"), action: #selector(showSettings), keyEquivalent: ","
     ).target = self
+    menu.addItem(
+      withTitle: language.text("Check for Updates…"), action: #selector(checkForUpdates),
+      keyEquivalent: ""
+    ).target = self
     menu.addItem(.separator())
     menu.addItem(
       withTitle: String(format: language.text("Quit %@"), AppBuild.name),
       action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
     status.menu = menu
+  }
+
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    guard item.action == #selector(checkForUpdates) else { return true }
+    let updates = UpdateCheck.shared
+    item.title = display.language.resolved().text(updates.checking ? "Checking…" : "Check for Updates…")
+    return updates.canCheck
+  }
+
+  @objc private func checkForUpdates() {
+    launcher.orderOut(nil)
+    UpdateCheck.shared.check(language: display.language.resolved())
   }
 
   @objc private func showSettings() {

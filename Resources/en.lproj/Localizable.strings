@@ -31,5 +31,11 @@
 "No commands found" = "No commands found";
 "Release Notes" = "Release Notes";
 "Check for Updates…" = "Check for Updates…";
-"View Releases" = "View Releases";
+"Checking…" = "Checking…";
+"No stable release available yet." = "No stable release available yet.";
+"No newer version available." = "No newer version available.";
+"DewSpace %@ is available." = "DewSpace %@ is available.";
+"This build checks for updates only." = "This build checks for updates only.";
+"Couldn’t check for updates. Try again later." = "Couldn’t check for updates. Try again later.";
+"OK" = "OK";
 "Release notes unavailable." = "Release notes unavailable.";
