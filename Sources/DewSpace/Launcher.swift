@@ -216,7 +216,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     field.drawsBackground = false
     field.focusRingType = .none
     field.font = .systemFont(ofSize: 22)
-    field.placeholderString = "搜索应用"
+    field.placeholderString = "搜索"
     field.usesSingleLineMode = true
     field.isAutomaticTextCompletionEnabled = false
     field.delegate = self
