@@ -34,13 +34,13 @@ public struct Application: Identifiable, Sendable {
     }.map(\.0)
   }
 
-  public static func installed() -> [Application] {
-    let roots = [
-      URL(filePath: "/Applications"), URL(filePath: "/System/Applications"),
-      URL.homeDirectory.appending(path: "Applications"),
-    ]
+  public static let roots = [
+    URL(filePath: "/Applications"), URL(filePath: "/System/Applications"),
+    URL.homeDirectory.appending(path: "Applications"),
+  ]
+  public static func installed(extraURLs: [URL] = []) -> [Application] {
     let finder = URL(filePath: "/System/Library/CoreServices/Finder.app")
-    return scan(roots) + [Application(url: finder, name: displayName(finder))]
+    return scan(roots, extraURLs: [finder] + extraURLs)
   }
 
   private static func displayName(_ url: URL) -> String {
@@ -48,25 +48,50 @@ public struct Application: Identifiable, Sendable {
     return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
   }
 
-  static func scan(_ roots: [URL]) -> [Application] {
+  static func scan(_ roots: [URL], extraURLs: [URL] = []) -> [Application] {
     let files = FileManager.default
     var apps: [Application] = []
-    var seen = Set<URL>()
+    var seen = Set<String>()
+
+    func include(_ candidate: URL) {
+      let url = candidate.resolvingSymlinksInPath()
+      guard url.pathExtension.lowercased() == "app", seen.insert(url.path).inserted,
+        let bundle = Bundle(url: url), let executable = bundle.executableURL,
+        files.isExecutableFile(atPath: executable.path),
+        bundle.object(forInfoDictionaryKey: "LSBackgroundOnly") as? Bool != true
+      else { return }
+      apps.append(Application(url: url, name: displayName(url)))
+    }
+
+    let keys: Set<URLResourceKey> = [.isHiddenKey, .isAliasFileKey, .isSymbolicLinkKey]
     for root in roots {
       guard
         let entries = files.enumerator(
-          at: root, includingPropertiesForKeys: [.isDirectoryKey],
-          options: [.skipsHiddenFiles, .skipsPackageDescendants])
+          at: root, includingPropertiesForKeys: Array(keys),
+          options: [.skipsPackageDescendants])
       else { continue }
-      for case let url as URL in entries where url.pathExtension.lowercased() == "app" {
-        entries.skipDescendants()
-        guard let bundle = Bundle(url: url), bundle.executableURL != nil,
-          bundle.object(forInfoDictionaryKey: "LSBackgroundOnly") as? Bool != true,
-          seen.insert(url.resolvingSymlinksInPath()).inserted
-        else { continue }
-        apps.append(Application(url: url, name: displayName(url)))
+      for case let url as URL in entries {
+        guard let flags = try? url.resourceValues(forKeys: keys) else { continue }
+        // Safari is a hidden symlink. Keep hidden backup folders out of the index.
+        if url.lastPathComponent.hasPrefix(".")
+          || (flags.isHidden == true && flags.isSymbolicLink != true)
+        {
+          entries.skipDescendants()
+          continue
+        }
+        if flags.isAliasFile == true && flags.isSymbolicLink != true {
+          if let target = try? URL(
+            resolvingAliasFileAt: url, options: [.withoutUI, .withoutMounting])
+          {
+            include(target)
+          }
+        } else if url.pathExtension.lowercased() == "app" || flags.isSymbolicLink == true {
+          entries.skipDescendants()
+          include(url)
+        }
       }
     }
+    extraURLs.forEach(include)
     return apps
   }
 }
