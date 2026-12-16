@@ -21,11 +21,13 @@ struct VersionFooter: View {
   @State private var canCheck = false
 
   var body: some View {
-    HStack(spacing: 14) {
-      Text(verbatim: "\(AppBuild.name) \(AppBuild.version) (\(AppBuild.number))")
+    HStack(spacing: 12) {
+      Text(verbatim: "v\(AppBuild.version) (\(AppBuild.number))")
+        .monospacedDigit()
         .foregroundStyle(.secondary)
       Spacer(minLength: 4)
       Button("Release Notes") { showingNotes.toggle() }
+        .buttonStyle(.borderless)
         .popover(isPresented: $showingNotes) {
           VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: "DewSpace \(AppBuild.version)").font(.headline)
@@ -45,9 +47,10 @@ struct VersionFooter: View {
         Link("View Releases", destination: URL(string: "https://github.com/deweyou/dewspace/releases")!)
       }
     }
-    .buttonStyle(.link)
+    .buttonStyle(.bordered)
+    .controlSize(.small)
     .font(.callout)
-    .padding(.horizontal, 24)
+    .padding(.horizontal, 22)
     .padding(.bottom, 16)
   }
 

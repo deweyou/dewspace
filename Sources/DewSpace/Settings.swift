@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 322 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
+    return 332 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -92,10 +92,53 @@ private final class SettingsState {
   }
 }
 
+private struct ShortcutKeys: View {
+  let shortcut: Shortcut
+  @Environment(\.colorScheme) private var scheme
+  @State private var hovering = false
+
+  var body: some View {
+    HStack(spacing: 4) {
+      ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
+        Text(verbatim: key)
+          .font(.system(size: key.count > 1 ? 12 : 14, weight: .medium))
+          .padding(.horizontal, 6)
+          .frame(minWidth: 27, minHeight: 27)
+          .background {
+            RoundedRectangle(cornerRadius: 6)
+              .fill(scheme == .dark ? Color.white.opacity(0.12) : .white)
+              .strokeBorder(hovering ? Color.accentColor : .primary.opacity(0.12), lineWidth: 0.75)
+              .shadow(color: .black.opacity(0.14), radius: 0.6, y: 1)
+          }
+      }
+    }
+    .contentShape(Rectangle())
+    .onHover { hovering = $0 }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: shortcut.label))
+  }
+
+  private var keys: [String] {
+    let modifiers = shortcut.label.prefix { "⌃⌥⇧⌘".contains($0) }
+    return modifiers.map(String.init) + [String(shortcut.label.dropFirst(modifiers.count))]
+  }
+}
+
 private struct SettingsForm: View {
   let state: SettingsState
   @Bindable var display: DisplayPreferences
   let resize: () -> Void
+
+  private func rowLabel(_ title: LocalizedStringKey, symbol: String) -> some View {
+    HStack(spacing: 10) {
+      Image(systemName: symbol)
+        .font(.system(size: 15, weight: .medium))
+        .foregroundStyle(.secondary)
+        .frame(width: 24, height: 24)
+        .accessibilityHidden(true)
+      Text(title)
+    }
+  }
 
   var body: some View {
     Form {
@@ -115,19 +158,23 @@ private struct SettingsForm: View {
             state.failure = nil
             state.recording.toggle()
           } label: {
-            Text(
-              state.recording
-                ? state.language.text("Press keys…")
-                : state.current?.label ?? state.language.text("Record shortcut"))
-              .frame(minWidth: 68)
+            if let current = state.current, !state.recording {
+              ShortcutKeys(shortcut: current)
+            } else {
+              Text(state.recording ? "Press keys…" : "Record shortcut")
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+            }
           }
+          .buttonStyle(.plain)
           .help("Click to record a shortcut")
         } label: {
-          HStack(spacing: 9) {
-            DewSpaceMark(size: 22, active: true, presentation: state.presentation)
-              .frame(width: 22, height: 44)
-              .frame(height: 26)
-            Text("Launcher shortcut").fontWeight(.medium)
+          HStack(spacing: 10) {
+            DewSpaceMark(size: 24, active: true, presentation: state.presentation)
+              .frame(width: 24, height: 44)
+              .frame(height: 40)
+            Text("Launcher shortcut").fontWeight(.semibold)
           }
         }
         .padding(.horizontal, 8)
@@ -145,11 +192,11 @@ private struct SettingsForm: View {
 
       Section {
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: state.toggleLogin)) {
-          Text("Launch at login").frame(minHeight: 24)
+          rowLabel("Launch at login", symbol: "power")
         }
         .padding(.horizontal, 8)
         Toggle(isOn: Binding(get: { state.menuVisible }, set: state.setMenuVisible)) {
-          Text("Show menu bar icon").frame(minHeight: 24)
+          rowLabel("Show menu bar icon", symbol: "menubar.rectangle")
         }
         .disabled(state.current == nil)
         .padding(.horizontal, 8)
@@ -160,7 +207,7 @@ private struct SettingsForm: View {
           Text(verbatim: "简体中文").tag(AppLanguage.chinese)
           Text(verbatim: "English").tag(AppLanguage.english)
         } label: {
-          Text("Language").frame(minHeight: 24)
+          rowLabel("Language", symbol: "globe")
         }
         .padding(.horizontal, 8)
         Picker(selection: $display.theme) {
@@ -168,7 +215,7 @@ private struct SettingsForm: View {
           Text("Light").tag(AppTheme.light)
           Text("Dark").tag(AppTheme.dark)
         } label: {
-          Text("Appearance").frame(minHeight: 24)
+          rowLabel("Appearance", symbol: "circle.lefthalf.filled")
         }
         .padding(.horizontal, 8)
       }
@@ -180,14 +227,14 @@ private struct SettingsForm: View {
               Text(app.name).tag(Optional(app.id)).help(app.url.path)
             }
           } label: {
-            Text("App").frame(minHeight: 24)
+            rowLabel("App", symbol: "app")
           }
           .padding(.horizontal, 8)
           TextField(
             text: Binding(get: { state.aliases }, set: state.saveAliases),
             prompt: Text("Separate aliases with commas")
           ) {
-            Text("Search aliases").frame(minHeight: 24)
+            rowLabel("Search aliases", symbol: "tag")
           }
           .padding(.horizontal, 8)
         }
