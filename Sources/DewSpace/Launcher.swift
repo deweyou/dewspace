@@ -44,10 +44,10 @@ private enum LauncherMatch: Identifiable {
   case app(Application)
   case command(SlashCommand)
 
-  func help(using names: SlashNames) -> String {
+  func help(in language: AppLanguage) -> String {
     switch self {
     case .app(let app): app.url.path
-    case .command(let command): names[command].joined(separator: ", ")
+    case .command(let command): command.title(in: language)
     }
   }
 
@@ -61,7 +61,6 @@ private enum LauncherMatch: Identifiable {
 
 private struct Matches: View {
   let items: [LauncherMatch]
-  let commandNames: SlashNames
   let selection: Int
   let language: AppLanguage
   let runningPaths: Set<String>
@@ -90,9 +89,8 @@ private struct Matches: View {
                     case .command(let command):
                       Image(systemName: command.symbol)
                         .font(.system(size: 23)).frame(width: 34, height: 34)
-                      Text(verbatim: commandNames[command].joined(separator: "  "))
+                      Text(command.title(in: language))
                         .font(.system(size: 16)).lineLimit(1)
-                      Text(command.title(in: language)).foregroundStyle(.secondary)
                     case .app(let app):
                       Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
                         .resizable().frame(width: 34, height: 34)
@@ -125,7 +123,7 @@ private struct Matches: View {
                   )
                   .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).focusable(false).help(item.help(using: commandNames))
+                .buttonStyle(.plain).focusable(false).help(item.help(in: language))
                 .onHover { inside in hovered = inside ? item.id : nil }
                 .id(index)
               }
@@ -744,7 +742,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       message = matches.isEmpty ? language.text("No apps found") : nil
     }
     let view = Matches(
-      items: matches, commandNames: commandNames, selection: selection, language: language,
+      items: matches, selection: selection, language: language,
       runningPaths: runningPaths,
       duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
     ) { [weak self] in
