@@ -87,8 +87,10 @@ private struct Matches: View {
                   HStack(spacing: 13) {
                     switch item {
                     case .command(let command):
+                      // The overlapping translation bubbles are wider and heavier than the gear.
                       Image(systemName: command.symbol)
-                        .font(.system(size: 23)).frame(width: 34, height: 34)
+                        .font(.system(size: command == .translate ? 18 : 23))
+                        .frame(width: 34, height: 34)
                       Text(command.title(in: language))
                         .font(.system(size: 16)).lineLimit(1)
                     case .app(let app):
