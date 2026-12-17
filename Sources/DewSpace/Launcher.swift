@@ -252,6 +252,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private var runningPaths = Set<String>()
   private var showNumbers = false
   private var duplicateNames = Set<String>()
+  private var commandUsage: SlashCommandUsage
   private var commandMode = false
   private var matches: [LauncherMatch] = [] {
     didSet {
@@ -279,10 +280,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
 
   init(
     pasteboard: NSPasteboard = .general,
+    commandUsage: SlashCommandUsage = SlashCommandUsage(),
     translate: @escaping (TranslationQuery) async throws -> TranslationState = {
       try await Translator.translate($0)
     }
   ) {
+    self.commandUsage = commandUsage
     self.pasteboard = pasteboard
     self.translate = translate
     super.init(
@@ -534,7 +537,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func setTranslationMode(_ enabled: Bool, input: String = "") {
     sourceOverride = nil
     targetOverride = nil
-    if enabled { translationPreferences = .load() }
+    if enabled {
+      commandUsage.record(.translate)
+      translationPreferences = .load()
+    }
     translating = enabled
     matches = []
     commandMode = false
@@ -632,7 +638,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func displayResults(for query: String) {
     selection = 0
     displayedQuery = query
-    let commands = SlashCommand.matches(query)
+    let commands = commandUsage.matches(query)
     commandMode = commands != nil
     matches =
       commands?.map(LauncherMatch.command)
@@ -782,7 +788,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func execute(_ item: LauncherMatch) {
     switch item {
     case .command(.translate): setTranslationMode(true)
-    case .command(.settings): showSettings?()
+    case .command(.settings):
+      commandUsage.record(.settings)
+      showSettings?()
     case .app(let app): launch(app)
     }
   }

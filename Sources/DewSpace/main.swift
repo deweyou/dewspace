@@ -2,7 +2,7 @@ import Cocoa
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
   private let display = DisplayPreferences()
-  private let launcher = Launcher()
+  private let launcher = Launcher(commandUsage: SlashCommandUsage(defaults: .standard))
   private lazy var shortcut: GlobalShortcut = GlobalShortcut { [weak self] in
     guard let self else { return }
     if settings.recording { settings.finishRecording() } else { launcher.toggle() }

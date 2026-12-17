@@ -34,3 +34,30 @@ enum SlashCommand: String, CaseIterable {
     }
   }
 }
+
+// Only command identifiers and counters are stored, never translation text.
+struct SlashCommandUsage {
+  private static let key = "slashCommandUsage"
+  private let defaults: UserDefaults?
+  private var records: [String: [String: Int]]
+
+  init(defaults: UserDefaults? = nil) {
+    self.defaults = defaults
+    records = defaults?.dictionary(forKey: Self.key) as? [String: [String: Int]] ?? [:]
+  }
+
+  mutating func record(_ command: SlashCommand) {
+    let last = records.values.compactMap { $0["last"] }.max() ?? 0
+    records[command.rawValue] = ["count": rank(command).count + 1, "last": last + 1]
+    defaults?.set(records, forKey: Self.key)
+  }
+
+  private func rank(_ command: SlashCommand) -> (count: Int, last: Int) {
+    let record = records[command.rawValue]
+    return (record?["count"] ?? 0, record?["last"] ?? 0)
+  }
+
+  func matches(_ query: String) -> [SlashCommand]? {
+    SlashCommand.matches(query)?.sorted { rank($0) > rank($1) }
+  }
+}
