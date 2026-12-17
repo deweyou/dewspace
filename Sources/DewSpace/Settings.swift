@@ -5,6 +5,7 @@ import SwiftUI
 
 @MainActor @Observable
 private final class SettingsState {
+  let access = AccessibilityStatus()
   let shortcut: GlobalShortcut
   let preferences: SearchPreferences
   let status: NSStatusItem
@@ -237,7 +238,7 @@ private struct SettingsForm: View {
         }
         .padding(.horizontal, 8)
         LabeledContent("Use selected text on shortcut") {
-          AccessibilityAccess()
+          AccessibilityAccess(status: state.access)
         }
         .padding(.horizontal, 8)
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
@@ -340,14 +341,28 @@ final class Settings: NSWindow {
       guard let self else { return }
       state.recording = false
       state.pane = pane
+      refreshAccessVisibility()
       refreshTitle()
       resizeForm()
     }
     refreshLanguage()
     collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .canJoinAllApplications]
+    observeVisibility(of: self)
     NotificationCenter.default.addObserver(
       self, selector: #selector(syncLogin),
       name: NSApplication.didBecomeActiveNotification, object: NSApp)
+  }
+
+  @objc private func refreshAccessVisibility() {
+    let generalVisible = state.pane == .general && isVisible && occlusionState.contains(.visible)
+    let welcomeVisible = onboardingVisible && welcome?.occlusionState.contains(.visible) == true
+    state.access.setVisible(generalVisible || welcomeVisible)
+  }
+
+  private func observeVisibility(of window: NSWindow) {
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(refreshAccessVisibility),
+      name: NSWindow.didChangeOcclusionStateNotification, object: window)
   }
 
   func refreshLanguage() {
@@ -369,6 +384,7 @@ final class Settings: NSWindow {
   }
 
   @objc private func syncLogin() {
+    refreshAccessVisibility()
     state.loginEnabled = SMAppService.mainApp.status == .enabled
   }
 
@@ -429,7 +445,10 @@ final class Settings: NSWindow {
     state.current = state.shortcut.current
     refreshLanguage()
     let welcome = welcome ?? WelcomeWindow(state: state)
-    self.welcome = welcome
+    if self.welcome == nil {
+      self.welcome = welcome
+      observeVisibility(of: welcome)
+    }
     welcome.present(page) { [weak self] in self?.onGetStarted?() }
     Onboarding.markPresented()
   }
@@ -582,7 +601,7 @@ private struct WelcomeView: View {
           HStack {
             Label("Selected text", systemImage: "text.cursor").fontWeight(.medium)
             Spacer()
-            AccessibilityAccess()
+            AccessibilityAccess(status: state.access)
           }
           Text(
             "With Accessibility access, the shortcut brings selected text into the search field. You can also allow access later in Settings."

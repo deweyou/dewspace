@@ -39,12 +39,42 @@ enum SelectedText {
   }
 }
 
+@MainActor @Observable
+final class AccessibilityStatus {
+  private(set) var authorized = false
+  private let check: () -> Bool
+  @ObservationIgnored private var polling: Task<Void, Never>?
+
+  init(check: @escaping () -> Bool = { AXIsProcessTrusted() }) {
+    self.check = check
+  }
+
+  func setVisible(_ visible: Bool) {
+    guard visible else {
+      polling?.cancel()
+      polling = nil
+      return
+    }
+    authorized = check()
+    guard polling == nil else { return }
+    polling = Task { [weak self] in
+      while !Task.isCancelled {
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        guard let self, !Task.isCancelled else { return }
+        authorized = check()
+      }
+    }
+  }
+
+  deinit { polling?.cancel() }
+}
+
 struct AccessibilityAccess: View {
-  @State private var authorized = AXIsProcessTrusted()
+  let status: AccessibilityStatus
 
   var body: some View {
     Group {
-      if authorized {
+      if status.authorized {
         Label("Allowed", systemImage: "checkmark.circle.fill")
           .foregroundStyle(.secondary)
       } else {
@@ -53,11 +83,6 @@ struct AccessibilityAccess: View {
           AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
         }
       }
-    }
-    .onAppear { authorized = AXIsProcessTrusted() }
-    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
-    {
-      _ in authorized = AXIsProcessTrusted()
     }
   }
 }
