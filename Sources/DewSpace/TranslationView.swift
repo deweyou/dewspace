@@ -17,7 +17,39 @@ struct TranslationView: View {
   let state: TranslationState
   let language: AppLanguage
   let speechButton: SpeechButton
+  let sourceOverride: TranslationLanguage?
+  let targetOverride: TranslationLanguage?
+  let choose: (TranslationLanguage?, SpeechPart) -> Void
   let submit: () -> Void
+
+  private func selector(_ part: SpeechPart) -> some View {
+    let source = part == .original
+    let selected = source ? sourceOverride : targetOverride
+    let current = source ? query.source : query.target
+    return Menu {
+      Button {
+        choose(nil, part)
+      } label: {
+        Text(language.text("Automatic"))
+        if selected == nil { Image(systemName: "checkmark") }
+      }
+      Divider()
+      ForEach(TranslationLanguage.allCases, id: \.self) { option in
+        Button {
+          choose(option, part)
+        } label: {
+          Text(verbatim: option.name(in: language))
+          if selected == option { Image(systemName: "checkmark") }
+        }
+      }
+    } label: {
+      Text(verbatim: current.name(in: language)).lineLimit(1)
+    }
+    .menuStyle(.borderlessButton)
+    .fixedSize()
+    .focusable(false)
+    .help(language.text(source ? "Source language" : "Target language"))
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -32,16 +64,19 @@ struct TranslationView: View {
           speechButton.padding(.trailing, -6).offset(y: -3)
         }
       case .missingLanguages:
-        Text(
-          language.text(
-            "Online translation unavailable. Download English and Chinese in System Settings → General → Language & Region → Translation Languages."
-          ))
+        Link(
+          language.text("Download offline languages in System Settings ↗"),
+          destination: TranslationSettings.manageURL)
       case .failed:
         Text(language.text("Translation failed. Press Return to retry."))
       default: EmptyView()
       }
       HStack(spacing: 12) {
-        Text(language.text(query.toEnglish ? "Chinese → English" : "English → Chinese"))
+        HStack(spacing: 6) {
+          selector(.original)
+          Image(systemName: "arrow.right").imageScale(.small)
+          selector(.translation)
+        }
         if case .translated(_, let provider) = state {
           Text(provider == "Youdao" ? language.text("Youdao") : provider)
         } else if state == .ready {

@@ -4,6 +4,10 @@ import Testing
 
 @testable import DewSpace
 
+private func bilingualQuery(_ text: String) -> TranslationQuery {
+  TranslationQuery(text, preferences: TranslationPreferences(preferred: ["zh-Hans", "en"]))
+}
+
 @Test func translationCommandsRequireAWordBoundary() {
   #expect(SlashCommand.matches("/tr") == [.translate])
   #expect(SlashCommand.matches("/translate") == [.translate])
@@ -23,9 +27,9 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
 }
 
 @Test func translationDirectionAndEncoding() throws {
-  #expect(TranslationQuery("打开 Finder").toEnglish)
-  let query = TranslationQuery("  C++ & B #1?  ")
-  #expect(!query.toEnglish)
+  #expect(bilingualQuery("打开 Finder").source == .simplified)
+  let query = bilingualQuery("  C++ & B #1?  ")
+  #expect(query.source == .english)
   let url = try #require(offlineRequest(query).url)
   let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
   #expect(components?.queryItems?.first(where: { $0.name == "q" })?.value == query.text)
@@ -33,7 +37,7 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
 
 @Test func googleTextRequestUsesExplicitLanguageAndUTF8() throws {
   for (text, source, target) in [("Hello world", "en", "zh-CN"), ("你好世界", "zh-CN", "en")] {
-    let request = try offlineRequest(TranslationQuery(text))
+    let request = try offlineRequest(bilingualQuery(text))
     #expect(request.httpMethod == "GET")
     #expect(request.timeoutInterval == 2.5)
     let url = try #require(request.url)
@@ -59,7 +63,7 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
 }
 
 @Test func translationUsesFirstSuccessfulProvider() async throws {
-  let query = TranslationQuery("hello")
+  let query = bilingualQuery("hello")
   let primary = try await Translator.translate(
     query, primary: { _ in "你好" },
     secondary: { _ in
@@ -81,7 +85,7 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
 
 @Test func offlineSkipsYoudao() async throws {
   let result = try await Translator.translate(
-    TranslationQuery("hello"),
+    bilingualQuery("hello"),
     primary: { _ in throw AFError.sessionTaskFailed(error: URLError(.notConnectedToInternet)) },
     secondary: { _ in
       Issue.record("Offline")
@@ -103,7 +107,7 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
 @Test func cancellingTranslationDoesNotForwardText() async {
   let task = Task {
     try await Translator.translate(
-      TranslationQuery("hello"),
+      bilingualQuery("hello"),
       primary: { _ in
         try await Task.sleep(for: .seconds(5))
         return "late"
@@ -132,14 +136,14 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
     (chinese, "早上好", "good morning"),
   ] {
     #expect(
-      try Translator.decodeYoudao(Data(text.utf8), query: TranslationQuery(input)) == expected)
+      try Translator.decodeYoudao(Data(text.utf8), query: bilingualQuery(input)) == expected)
   }
   for invalid in [
     sentence, #"{"input":"hello","fanyi":{"type":"en2zh-CHS","tran":" "}}"#,
     #"{"input":"hello","fanyi":{"type":"zh-CHS2en","tran":"hi"}}"#, "{}",
   ] {
     #expect(throws: URLError.self) {
-      try Translator.decodeYoudao(Data(invalid.utf8), query: TranslationQuery("hello"))
+      try Translator.decodeYoudao(Data(invalid.utf8), query: bilingualQuery("hello"))
     }
   }
 }
@@ -217,7 +221,7 @@ private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {
   let configuration = URLSessionConfiguration.ephemeral
   configuration.protocolClasses = [GoogleSessionStub.self]
   let session = Session(configuration: configuration)
-  let query = TranslationQuery("Hello")
+  let query = bilingualQuery("Hello")
   await #expect(throws: AFError.self) {
     try await Translator.google(query, in: session)
   }
@@ -235,8 +239,8 @@ private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {
 }
 
 @Test func speechFollowsTranslationDirection() {
-  let english = TranslationQuery("The train leaves at nine.")
-  let chinese = TranslationQuery("火车九点出发。")
+  let english = bilingualQuery("The train leaves at nine.")
+  let chinese = bilingualQuery("火车九点出发。")
   #expect(SpeechPart.original.language(for: english) == "en-US")
   #expect(SpeechPart.translation.language(for: english) == "zh-CN")
   #expect(SpeechPart.original.language(for: chinese) == "zh-CN")
@@ -245,25 +249,8 @@ private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {
 
 @MainActor @Test func unavailableSpeechDoesNotStartPlayback() {
   let speech = TranslationSpeech()
-  speech.toggle(.original, query: TranslationQuery("  "), output: nil)
+  speech.toggle(.original, query: bilingualQuery("  "), output: nil)
   #expect(speech.playing == nil)
-  speech.toggle(.translation, query: TranslationQuery("Hello"), output: nil)
+  speech.toggle(.translation, query: bilingualQuery("Hello"), output: nil)
   #expect(speech.playing == nil)
-}
-
-@Test func translationDownloadOnlyStartsOnRequestAndCanBeRetried() throws {
-  var download = LanguageDownload()
-  #expect(download.configuration == nil)
-  download.start()
-  let first = try #require(download.configuration)
-  #expect(first.source == TranslationQuery("hello").source)
-  #expect(first.target == TranslationQuery("hello").target)
-  #expect(download.isPreparing)
-  download.start()
-  #expect(download.configuration == first)
-  download.finish()
-  #expect(!download.isPreparing)
-  download.start()
-  let second = try #require(download.configuration)
-  #expect(second.version > first.version)
 }

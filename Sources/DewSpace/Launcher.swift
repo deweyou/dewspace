@@ -181,6 +181,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private let speech = TranslationSpeech()
   private lazy var originalButton = NSHostingView(rootView: makeSpeechButton(.original))
   private var translating = false
+  private var translationPreferences = TranslationPreferences.load()
+  private var sourceOverride: TranslationLanguage?
+  private var targetOverride: TranslationLanguage?
+  private(set) var translationQuery = TranslationQuery("")
   private(set) var translation = TranslationState.ready
   private var translationTask: Task<Void, Never>?
   private var translationView: NSHostingView<TranslationView>?
@@ -345,6 +349,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       translationTask?.cancel()
       translationTask = nil
       displayedQuery = ""
+      translationQuery = TranslationQuery("", preferences: translationPreferences)
       field.stringValue = ""
       translationView?.removeFromSuperview()
       translationView = nil
@@ -408,6 +413,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       translationTask?.cancel()
       translationTask = nil
       translation = .ready
+      translationQuery = TranslationQuery(query, preferences: translationPreferences,
+        source: sourceOverride, target: targetOverride)
+      if targetOverride == translationQuery.source { targetOverride = nil }
       displayedQuery = query
       render()
     } else if (field.currentEditor() as? NSTextView)?.hasMarkedText() != true,
@@ -423,7 +431,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     guard translating, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else {
       return
     }
-    speech.toggle(part, query: TranslationQuery(displayedQuery), output: translation.output)
+    speech.toggle(part, query: translationQuery, output: translation.output)
   }
 
   private func makeSpeechButton(_ part: SpeechPart) -> SpeechButton {
@@ -450,6 +458,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private func setTranslationMode(_ enabled: Bool, input: String = "") {
+    sourceOverride = nil
+    targetOverride = nil
+    if enabled { translationPreferences = .load() }
     translating = enabled
     matches = []
     commandMode = false
@@ -461,6 +472,22 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       editor.setSelectedRange(NSRange(location: input.utf16.count, length: 0))
     }
     search()
+  }
+
+  func chooseLanguage(_ value: TranslationLanguage?, for part: SpeechPart) {
+    guard translating else { return }
+    switch part {
+    case .original:
+      guard value != sourceOverride else { return }
+      sourceOverride = value
+      if value == targetOverride { targetOverride = nil }
+    case .translation:
+      guard value != targetOverride else { return }
+      if value == translationQuery.source { sourceOverride = translationQuery.target }
+      targetOverride = value
+    }
+    search()
+    makeFirstResponder(field)
   }
 
   private func copyTranslation() {
@@ -475,7 +502,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       orderOut(nil)
       return
     }
-    let query = TranslationQuery(displayedQuery)
+    let query = translationQuery
     guard !query.text.isEmpty, translation != .loading else { return }
     translation = .loading
     render()
@@ -541,8 +568,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       results?.removeFromSuperview()
       results = nil
       let view = TranslationView(
-        query: TranslationQuery(displayedQuery), state: translation,
-        language: language, speechButton: makeSpeechButton(.translation)
+        query: translationQuery, state: translation,
+        language: language, speechButton: makeSpeechButton(.translation),
+        sourceOverride: sourceOverride, targetOverride: targetOverride,
+        choose: { [weak self] in self?.chooseLanguage($0, for: $1) }
       ) { [weak self] in self?.submitTranslation() }
       let host = NSHostingView(rootView: view)
       host.sizingOptions = []

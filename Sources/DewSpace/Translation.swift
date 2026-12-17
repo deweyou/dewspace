@@ -4,21 +4,24 @@ import Translation
 
 struct TranslationQuery: Equatable {
   let text: String
-  let toEnglish: Bool
+  let source: TranslationLanguage
+  let target: TranslationLanguage
 
-  init(_ text: String) {
+  init(
+    _ text: String, preferences: TranslationPreferences = .load(),
+    source: TranslationLanguage? = nil, target: TranslationLanguage? = nil
+  ) {
     self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    toEnglish = self.text.unicodeScalars.contains { $0.properties.isIdeographic }
+    let detected = source ?? TranslationLanguage.detect(self.text, preferences: preferences)
+    self.source = detected
+    self.target = target.flatMap { $0 == detected ? nil : $0 } ?? preferences.target(for: detected)
   }
-
-  var source: Locale.Language { Locale.Language(identifier: toEnglish ? "zh-Hans" : "en") }
-  var target: Locale.Language { Locale.Language(identifier: toEnglish ? "en" : "zh-Hans") }
 
   // Match Easydict 2.28.1's GTX text translation request.
   func googleRequest(in session: Session) -> DataRequest {
     let parameters: Parameters = [
       "client": "gtx", "dj": "1", "dt": "t", "ie": "UTF-8", "q": text,
-      "sl": toEnglish ? "zh-CN" : "en", "tl": toEnglish ? "en" : "zh-CN",
+      "sl": source.googleCode, "tl": target.googleCode,
     ]
     return session.request(
       "https://translate.google.com/translate_a/single", method: .get,
@@ -84,10 +87,12 @@ enum Translator {
   }
 
   static func apple(_ query: TranslationQuery) async throws -> TranslationState {
-    let status = await LanguageAvailability().status(from: query.source, to: query.target)
+    let status = await LanguageAvailability().status(
+      from: query.source.locale, to: query.target.locale)
     try Task.checkCancellation()
     guard status == .installed else { return status == .supported ? .missingLanguages : .failed }
-    let session = TranslationSession(installedSource: query.source, target: query.target)
+    let session = TranslationSession(
+      installedSource: query.source.locale, target: query.target.locale)
     let response = try await session.translate(query.text)
     return .translated(response.targetText, provider: "Apple")
   }
@@ -119,6 +124,7 @@ enum Translator {
       ("Youdao", .milliseconds(1500), secondary),
     ] {
       try Task.checkCancellation()
+      if provider == "Youdao", query.youdaoLanguage == nil { continue }
       do {
         let text = try await within(limit) { try await fetch(query) }
         try Task.checkCancellation()

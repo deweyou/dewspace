@@ -5,8 +5,7 @@ enum SpeechPart {
   case original, translation
 
   func language(for query: TranslationQuery) -> String {
-    let chinese = self == .original ? query.toEnglish : !query.toEnglish
-    return chinese ? "zh-CN" : "en-US"
+    (self == .original ? query.source : query.target).voiceCode
   }
 
   var shortcut: String { self == .original ? "⌘S" : "⇧⌘S" }
@@ -26,7 +25,7 @@ enum SpeechPart {
     return synthesizer
   }()
 
-  static func utterance(_ text: String, language: String) -> AVSpeechUtterance {
+  static func utterance(_ text: String, language: String) -> AVSpeechUtterance? {
     let utterance = AVSpeechUtterance(string: text)
     let voices = AVSpeechSynthesisVoice.speechVoices().filter {
       $0.language == language && $0.quality != .default
@@ -35,7 +34,7 @@ enum SpeechPart {
     utterance.voice =
       voices.max { $0.quality.rawValue < $1.quality.rawValue }
       ?? AVSpeechSynthesisVoice(language: language)
-    return utterance
+    return utterance.voice == nil ? nil : utterance
   }
 
   func toggle(_ part: SpeechPart, query: TranslationQuery, output: String?) {
@@ -49,7 +48,7 @@ enum SpeechPart {
       await OnlineSpeech.speak(text, language: language) { audio in
         await self?.play(audio) ?? false
       } system: {
-        let utterance = Self.utterance(text, language: language)
+        guard let utterance = Self.utterance(text, language: language) else { return }
         self?.active = utterance
         self?.synthesizer.speak(utterance)
       }

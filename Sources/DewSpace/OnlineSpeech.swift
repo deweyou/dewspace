@@ -23,11 +23,17 @@ enum OnlineSpeech {
         .init(name: "tl", value: language), .init(name: "q", value: text),
       ]
     case .youdao:
+      guard
+        let code = [
+          "zh-CN": "zh", "en-US": "en", "ja-JP": "ja", "ko-KR": "ko",
+          "fr-FR": "fr", "de-DE": "de", "es-ES": "es", "ru-RU": "ru",
+        ][language]
+      else { throw URLError(.unsupportedURL) }
       url.host = "dict.youdao.com"
       url.path = "/dictvoice"
       url.queryItems = [
         .init(name: "audio", value: text),
-        .init(name: "le", value: language == "zh-CN" ? "zh" : "en"),
+        .init(name: "le", value: code),
       ]
       if language == "en-US" && !text.contains(where: \.isWhitespace) {
         url.queryItems?.append(.init(name: "type", value: "2"))
