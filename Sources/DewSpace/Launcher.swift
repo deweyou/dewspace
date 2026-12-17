@@ -98,10 +98,12 @@ private struct Matches: View {
           Text(command.title(in: language))
             .font(.system(size: 16)).lineLimit(1)
         case .suggestion(let action):
-          Image(systemName: action.symbol)
-            .font(.system(size: 18)).frame(width: 34, height: 34)
-          Text(verbatim: action.title(in: language))
-            .font(.system(size: 16)).lineLimit(1).truncationMode(.middle)
+          HStack(spacing: 6) {
+            Image(systemName: action.symbol)
+              .font(.system(size: 18)).frame(width: 34, height: 34)
+            Text(verbatim: action.title(in: language))
+              .font(.system(size: 16)).lineLimit(1).truncationMode(.middle)
+          }
         case .app(let app):
           Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
             .resizable().frame(width: 34, height: 34)
@@ -687,9 +689,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let actions = QuerySuggestion.matches(query, engine: engine)
     let applications = preferences.search(query, in: apps).map(LauncherMatch.app)
     let suggestions = actions.map(LauncherMatch.suggestion)
-    if case .open(let url) = actions.first {
-      return [.suggestion(.open(url))] + applications + suggestions.dropFirst()
-    }
+    if case .open = actions.first { return suggestions + applications }
     return applications + suggestions
   }
 

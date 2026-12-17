@@ -16,7 +16,7 @@ enum QuerySuggestion: Equatable {
   static func matches(_ query: String, engine: SearchEngine = .google) -> [Self] {
     let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, !text.hasPrefix("/") else { return [] }
-    if let url = webURL(text) { return [.open(url), .search(text, engine)] }
+    if let url = webURL(text) { return [.open(url)] }
     var actions: [Self] = []
     if text.contains(where: \.isLetter) { actions.append(.translate(text)) }
     actions.append(.search(text, engine))

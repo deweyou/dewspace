@@ -53,7 +53,7 @@ import Testing
     ("http://example.com", "http://example.com"),
   ] {
     let url = try #require(URL(string: expected))
-    #expect(QuerySuggestion.matches(input).first == .open(url))
+    #expect(QuerySuggestion.matches(input) == [.open(url)])
   }
 }
 
