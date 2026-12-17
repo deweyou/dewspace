@@ -383,15 +383,17 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     if isVisible { render() }
   }
 
+  var presentationScreen: NSScreen? {
+    if isVisible, let screen { return screen }
+    return NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+  }
+
   func toggle() {
     if isVisible && isKeyWindow {
       orderOut(nil)
       return
     }
-    guard
-      let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
-        ?? NSScreen.main
-    else { return }
+    guard let screen = presentationScreen else { return }
     let area = screen.visibleFrame
     let width = min(640, area.width - 32)
     top = (area.maxY - area.height * 0.28).rounded()

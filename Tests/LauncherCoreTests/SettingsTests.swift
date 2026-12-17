@@ -52,3 +52,17 @@ import Testing
   restored.theme = .system
   #expect(DisplayPreferences(defaults: defaults).theme == .system)
 }
+
+@MainActor @Test func settingsCenterUsesVisibleScreenCoordinates() {
+  let area = NSRect(x: -713, y: 1329, width: 3360, height: 1890)
+  for height in [CGFloat(614), 718] {
+    let size = NSSize(width: 432, height: height)
+    let frame = NSRect(origin: Settings.centeredOrigin(for: size, in: area), size: size)
+    #expect(frame.midX == area.midX)
+    #expect(frame.midY == area.midY)
+  }
+  let small = NSRect(x: 1800, y: -600, width: 1024, height: 580)
+  let size = NSSize(width: 432, height: 718)
+  let origin = Settings.centeredOrigin(for: size, in: small)
+  #expect(origin.y + size.height == small.maxY)
+}

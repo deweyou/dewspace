@@ -306,7 +306,7 @@ final class Settings: NSWindow {
       rootView: SettingsForm(state: state, display: display) { [weak self] in self?.resizeForm() })
     host.sizingOptions = []
     contentView = host
-    center()
+    collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .canJoinAllApplications]
     NotificationCenter.default.addObserver(
       self, selector: #selector(syncLogin),
       name: NSApplication.didBecomeActiveNotification, object: NSApp)
@@ -334,7 +334,14 @@ final class Settings: NSWindow {
     setFrameTopLeftPoint(NSPoint(x: frame.minX, y: top))
   }
 
-  func show(apps: [Application], selected: Application?) {
+  static func centeredOrigin(for size: NSSize, in area: NSRect) -> NSPoint {
+    NSPoint(
+      x: (area.midX - size.width / 2).rounded(),
+      y: min(area.midY - size.height / 2, area.maxY - size.height).rounded())
+  }
+
+  func show(apps: [Application], selected: Application?, on target: NSScreen?) {
+    if isVisible && !isOnActiveSpace { orderOut(nil) }
     let opening = !isVisible
     refreshLanguage()
     state.selected = selected?.id
@@ -344,6 +351,9 @@ final class Settings: NSWindow {
     state.syncMenuIcon()
     finishRecording()
     resizeForm()
+    if let target {
+      setFrameOrigin(Self.centeredOrigin(for: frame.size, in: target.visibleFrame))
+    }
     NSApp.activate()
     makeKeyAndOrderFront(nil)
     guard opening else { return }

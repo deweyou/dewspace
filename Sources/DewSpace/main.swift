@@ -72,9 +72,10 @@ import Cocoa
   }
 
   @objc private func showSettings() {
+    let screen = launcher.presentationScreen
     let selected = launcher.selectedApp
     launcher.orderOut(nil)
-    settings.show(apps: launcher.apps, selected: selected)
+    settings.show(apps: launcher.apps, selected: selected, on: screen)
     launcher.onIndexLoaded = { [weak settings] apps in
       if settings?.isVisible == true { settings?.updateApps(apps) }
     }
