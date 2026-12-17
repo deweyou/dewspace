@@ -65,3 +65,12 @@
 "Press Return to translate" = "Press Return to translate";
 "Auto-detect" = "Auto-detect";
 "%@ (auto-detected)" = "%@ (auto-detected)";
+"Slash Commands" = "Slash Commands";
+"Customize…" = "Customize…";
+"Restore Defaults" = "Restore Defaults";
+"Cancel" = "Cancel";
+"Save" = "Save";
+"Separate names with commas. The leading / is optional." = "Separate names with commas. The leading / is optional.";
+"Each action needs at least one name." = "Each action needs at least one name.";
+"Use letters, numbers, hyphens or underscores." = "Use letters, numbers, hyphens or underscores.";
+"“%@” is already in use." = "“%@” is already in use.";

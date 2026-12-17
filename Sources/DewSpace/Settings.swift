@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 542 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
+    return 586 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -138,6 +138,7 @@ struct SettingsRowIcon: View {
 
 private struct SettingsForm: View {
   let state: SettingsState
+  @State private var editingCommands = false
   @Bindable var display: DisplayPreferences
   let resize: () -> Void
 
@@ -226,6 +227,12 @@ private struct SettingsForm: View {
           rowLabel("Appearance", symbol: "circle.lefthalf.filled")
         }
         .padding(.horizontal, 8)
+        LabeledContent {
+          Button("Customize…") { editingCommands = true }
+        } label: {
+          rowLabel("Slash Commands", symbol: "terminal")
+        }
+        .padding(.horizontal, 8)
       }
 
       TranslationSettings(language: state.language)
@@ -253,6 +260,9 @@ private struct SettingsForm: View {
         VersionFooter(language: state.language)
           .padding(.horizontal, 8)
       }
+    }
+    .sheet(isPresented: $editingCommands) {
+      SlashCommandEditor(language: state.language, original: .load())
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
@@ -354,7 +364,12 @@ final class Settings: NSWindow {
   }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if !recording, let editor = firstResponder as? NSTextView,
+    if !recording && Self.handleEditingShortcut(event, in: self) { return true }
+    return super.performKeyEquivalent(with: event)
+  }
+
+  static func handleEditingShortcut(_ event: NSEvent, in window: NSWindow) -> Bool {
+    if let editor = window.firstResponder as? NSTextView,
       event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
     {
       switch event.charactersIgnoringModifiers {
@@ -373,7 +388,7 @@ final class Settings: NSWindow {
       default: break
       }
     }
-    return super.performKeyEquivalent(with: event)
+    return false
   }
 
   override func sendEvent(_ event: NSEvent) {

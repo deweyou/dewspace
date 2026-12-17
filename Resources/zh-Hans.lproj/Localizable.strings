@@ -65,3 +65,12 @@
 "Press Return to translate" = "按回车翻译";
 "Auto-detect" = "自动识别";
 "%@ (auto-detected)" = "%@（自动识别）";
+"Slash Commands" = "Slash 命令";
+"Customize…" = "自定义…";
+"Restore Defaults" = "恢复默认";
+"Cancel" = "取消";
+"Save" = "保存";
+"Separate names with commas. The leading / is optional." = "用逗号分隔多个名称，开头的 / 可以省略。";
+"Each action needs at least one name." = "每个功能至少保留一个名称。";
+"Use letters, numbers, hyphens or underscores." = "名称只能包含文字、数字、短横线或下划线。";
+"“%@” is already in use." = "“%@” 已被使用。";

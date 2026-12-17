@@ -44,6 +44,13 @@ private enum LauncherMatch: Identifiable {
   case app(Application)
   case command(SlashCommand)
 
+  func help(using names: SlashNames) -> String {
+    switch self {
+    case .app(let app): app.url.path
+    case .command(let command): names[command].joined(separator: ", ")
+    }
+  }
+
   var id: String {
     switch self {
     case .app(let app): app.url.path
@@ -54,6 +61,7 @@ private enum LauncherMatch: Identifiable {
 
 private struct Matches: View {
   let items: [LauncherMatch]
+  let commandNames: SlashNames
   let selection: Int
   let language: AppLanguage
   let runningPaths: Set<String>
@@ -82,7 +90,8 @@ private struct Matches: View {
                     case .command(let command):
                       Image(systemName: command.symbol)
                         .font(.system(size: 23)).frame(width: 34, height: 34)
-                      Text(command.rawValue).font(.system(size: 16))
+                      Text(verbatim: commandNames[command].joined(separator: "  "))
+                        .font(.system(size: 16)).lineLimit(1)
                       Text(command.title(in: language)).foregroundStyle(.secondary)
                     case .app(let app):
                       Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
@@ -116,7 +125,7 @@ private struct Matches: View {
                   )
                   .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).focusable(false).help(item.id)
+                .buttonStyle(.plain).focusable(false).help(item.help(using: commandNames))
                 .onHover { inside in hovered = inside ? item.id : nil }
                 .id(index)
               }
@@ -252,6 +261,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private var runningPaths = Set<String>()
   private var showNumbers = false
   private var duplicateNames = Set<String>()
+  private var commandNames = SlashNames()
   private var commandUsage: SlashCommandUsage
   private var commandMode = false
   private var matches: [LauncherMatch] = [] {
@@ -392,6 +402,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     setFrame(
       NSRect(x: (area.midX - width / 2).rounded(), y: top - header, width: width, height: header),
       display: false)
+    commandNames = .load()
     showNumbers = false
     field.stringValue = ""
     search()
@@ -496,7 +507,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       displayedQuery = query
       render()
     } else if (field.currentEditor() as? NSTextView)?.hasMarkedText() != true,
-      let input = SlashCommand.translationInput(query)
+      let input = SlashCommand.translationInput(query, names: commandNames)
     {
       setTranslationMode(true, input: input)
     } else {
@@ -638,7 +649,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func displayResults(for query: String) {
     selection = 0
     displayedQuery = query
-    let commands = commandUsage.matches(query)
+    let commands = commandUsage.matches(query, names: commandNames)
     commandMode = commands != nil
     matches =
       commands?.map(LauncherMatch.command)
@@ -733,7 +744,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       message = matches.isEmpty ? language.text("No apps found") : nil
     }
     let view = Matches(
-      items: matches, selection: selection, language: language, runningPaths: runningPaths,
+      items: matches, commandNames: commandNames, selection: selection, language: language,
+      runningPaths: runningPaths,
       duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
     ) { [weak self] in
       self?.execute($0)

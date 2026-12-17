@@ -75,3 +75,47 @@ import Testing
     reopened.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
   #expect(reopened.field.stringValue.isEmpty)
 }
+
+@Test func slashNamesPersistAndResetWithoutChangingUsage() throws {
+  let suite = UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  var usage = SlashCommandUsage(defaults: defaults)
+  usage.record(.translate)
+  let original = SlashNames()
+  let custom = try original.editing([.settings: " /S ", .translate: "FY， /翻译, /search"])
+  custom.save(to: defaults)
+  let loaded = SlashNames.load(from: defaults)
+  #expect(loaded == custom)
+  #expect(usage.matches("/", names: loaded) == [.translate, .settings])
+  #expect(usage.matches("/s", names: loaded) == [.settings])
+  #expect(usage.matches("/settings", names: loaded) == [])
+  #expect(usage.matches("/translate", names: loaded) == [])
+  #expect(SlashCommand.translationInput("/FY hello", names: loaded) == "hello")
+  #expect(SlashCommand.translationInput("/翻译 hello", names: loaded) == "hello")
+  #expect(SlashCommand.translationInput("/tr hello", names: loaded) == nil)
+  let edited = try loaded.editing(original.fields)
+  #expect(SlashCommand.matches("/s", names: edited) == [])
+  original.save(to: defaults)
+  #expect(SlashNames.load(from: defaults) == original)
+  #expect(SlashCommandUsage(defaults: defaults).matches("/") == [.translate, .settings])
+}
+
+@Test func deletedNamesDoNotExecuteAsPrefixes() throws {
+  let names = try SlashNames().editing([.settings: "settings", .translate: "translate"])
+  #expect(SlashCommand.matches("/setting", names: names) == [])
+  #expect(SlashCommand.matches("/TR", names: names) == [])
+  #expect(SlashCommand.matches("/tra", names: names) == [.translate])
+  #expect(SlashCommand.translationInput("/tr hello", names: names) == nil)
+  #expect(SlashCommand.translationInput("/translate hello", names: names) == "hello")
+  let reassigned = try names.editing([.settings: "tr", .translate: "translate"])
+  #expect(SlashCommand.matches("/tr", names: reassigned) == [.settings])
+}
+
+@Test func invalidSlashNamesAreRejected() {
+  for value in [", ", "/", "//tr", "two words", "tr, /TR", "/SETTINGS"] {
+    #expect(throws: SlashNames.ValidationError.self) {
+      try SlashNames().editing([.settings: "settings", .translate: value])
+    }
+  }
+}
