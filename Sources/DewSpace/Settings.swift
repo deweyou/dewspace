@@ -76,6 +76,17 @@ private final class SettingsState {
     status.isVisible = menuVisible
   }
 
+  func record(_ event: NSEvent) {
+    if event.keyCode == 53 {
+      recording = false
+      failure = nil
+    } else if let candidate = Shortcut.recorded(event) {
+      saveShortcut(candidate)
+    } else {
+      NSSound.beep()
+    }
+  }
+
   func saveShortcut(_ candidate: Shortcut) {
     recording = false
     failure = shortcut.register(candidate) ? nil : .shortcut(candidate.label)
@@ -150,10 +161,43 @@ private struct ShortcutKeys: View {
   }
 }
 
+private struct ShortcutControls: View {
+  let state: SettingsState
+
+  var body: some View {
+    if let current = state.current, current != .standard, !state.recording {
+      Button {
+        state.saveShortcut(.standard)
+      } label: {
+        Image(systemName: "arrow.counterclockwise")
+      }
+      .buttonStyle(.borderless)
+      .help("Restore default shortcut")
+      .accessibilityLabel("Restore default shortcut")
+    }
+    Button {
+      state.failure = nil
+      state.recording.toggle()
+    } label: {
+      if let current = state.current, !state.recording {
+        ShortcutKeys(shortcut: current)
+      } else {
+        Text(state.recording ? "Press keys…" : "Record shortcut")
+          .foregroundStyle(Color.accentColor)
+          .padding(.horizontal, 8)
+          .frame(height: 28)
+      }
+    }
+    .buttonStyle(.plain)
+    .help("Click to record a shortcut")
+  }
+}
+
 private struct SettingsForm: View {
   let pane: SettingsPane
   @Bindable var state: SettingsState
   @Bindable var display: DisplayPreferences
+  let showWelcome: () -> Void
   let resize: () -> Void
 
   var body: some View {
@@ -182,31 +226,7 @@ private struct SettingsForm: View {
     Form {
       Section {
         LabeledContent {
-          if let current = state.current, current != .standard, !state.recording {
-            Button {
-              state.saveShortcut(.standard)
-            } label: {
-              Image(systemName: "arrow.counterclockwise")
-            }
-            .buttonStyle(.borderless)
-            .help("Restore default shortcut")
-            .accessibilityLabel("Restore default shortcut")
-          }
-          Button {
-            state.failure = nil
-            state.recording.toggle()
-          } label: {
-            if let current = state.current, !state.recording {
-              ShortcutKeys(shortcut: current)
-            } else {
-              Text(state.recording ? "Press keys…" : "Record shortcut")
-                .foregroundStyle(Color.accentColor)
-                .padding(.horizontal, 8)
-                .frame(height: 28)
-            }
-          }
-          .buttonStyle(.plain)
-          .help("Click to record a shortcut")
+          ShortcutControls(state: state)
         } label: {
           HStack(spacing: 10) {
             DewSpaceMark(size: 24, active: true, presentation: state.presentation)
@@ -216,7 +236,10 @@ private struct SettingsForm: View {
           }
         }
         .padding(.horizontal, 8)
-        SelectedTextSetting()
+        LabeledContent("Use selected text on shortcut") {
+          AccessibilityAccess()
+        }
+        .padding(.horizontal, 8)
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
           Text("Launch at login")
         }
@@ -257,7 +280,7 @@ private struct SettingsForm: View {
       }
       BrowserSettings()
       Section {
-        VersionFooter(language: state.language)
+        VersionFooter(language: state.language, showWelcome: showWelcome)
           .padding(.horizontal, 8)
       }
     }
@@ -296,7 +319,10 @@ final class Settings: NSWindow {
     tabs.transitionOptions = []
     tabs.canPropagateSelectedChildViewControllerTitle = false
     for pane in SettingsPane.allCases {
-      let form = SettingsForm(pane: pane, state: state, display: display) { [weak self] in
+      let form = SettingsForm(
+        pane: pane, state: state, display: display,
+        showWelcome: { [weak self] in self?.showOnboarding(.welcome) }
+      ) { [weak self] in
         self?.resizeForm()
       }
       let host = NSHostingController(rootView: form)
@@ -366,6 +392,7 @@ final class Settings: NSWindow {
   }
 
   func show(apps: [Application], selected: Application?, on target: NSScreen?) {
+    dismissOnboarding()
     if isVisible && !isOnActiveSpace { orderOut(nil) }
     let opening = !isVisible
     refreshLanguage()
@@ -390,6 +417,25 @@ final class Settings: NSWindow {
     contentView?.layoutSubtreeIfNeeded()
     contentView?.displayIfNeeded()
     state.presentation += 1
+  }
+
+  private var welcome: WelcomeWindow?
+  var onboardingVisible: Bool { welcome?.isVisible == true }
+  var onGetStarted: (() -> Void)?
+
+  func showOnboarding(_ page: Onboarding) {
+    if isVisible { orderOut(nil) }
+    finishRecording()
+    state.current = state.shortcut.current
+    refreshLanguage()
+    let welcome = welcome ?? WelcomeWindow(state: state)
+    self.welcome = welcome
+    welcome.present(page) { [weak self] in self?.onGetStarted?() }
+    Onboarding.markPresented()
+  }
+
+  func dismissOnboarding() {
+    if onboardingVisible { welcome?.close() }
   }
 
   func finishRecording() {
@@ -436,17 +482,127 @@ final class Settings: NSWindow {
       return
     }
     if recording {
-      if event.keyCode == 53 {
-        finishRecording()
-      } else if let candidate = Shortcut.recorded(event) {
-        state.saveShortcut(candidate)
-      } else {
-        NSSound.beep()
-      }
+      state.record(event)
     } else if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "w" {
       performClose(nil)
     } else {
       super.sendEvent(event)
     }
+  }
+}
+
+private final class WelcomeWindow: NSWindow {
+  private let state: SettingsState
+
+  init(state: SettingsState) {
+    self.state = state
+    super.init(
+      contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView],
+      backing: .buffered, defer: false)
+    titlebarAppearsTransparent = true
+    titleVisibility = .hidden
+    isMovableByWindowBackground = true
+    isReleasedWhenClosed = false
+    collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+  }
+
+  func present(_ page: Onboarding, start: @escaping () -> Void) {
+    title = state.language.text("Setup Guide")
+    let view = WelcomeView(page: page, state: state) { [weak self] in
+      self?.close()
+      start()
+    }
+    .environment(\.locale, Locale(identifier: state.language.rawValue))
+    let host = NSHostingView(rootView: view)
+    contentView = host
+    setContentSize(host.fittingSize)
+    center()
+    NSApp.activate()
+    makeKeyAndOrderFront(nil)
+  }
+
+  override func resignKey() {
+    state.recording = false
+    super.resignKey()
+  }
+
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .keyDown && state.recording {
+      state.record(event)
+    } else if event.type == .keyDown && event.modifierFlags.contains(.command)
+      && event.charactersIgnoringModifiers == "w"
+    {
+      performClose(nil)
+    } else {
+      super.sendEvent(event)
+    }
+  }
+}
+
+private struct WelcomeView: View {
+  let page: Onboarding
+  let state: SettingsState
+  let start: () -> Void
+
+  var body: some View {
+    VStack(spacing: 22) {
+      VStack(spacing: 8) {
+        DewSpaceMark(size: 64, active: true)
+          .frame(width: 64, height: 64)
+        Text(page == .welcome ? "Welcome to DewSpace" : "New permissions")
+          .font(.system(size: 25, weight: .semibold))
+        if page == .welcome {
+          Text("Launch apps, translate text and search the web from one place.")
+            .foregroundStyle(.secondary)
+        }
+      }
+      VStack(alignment: .leading, spacing: 15) {
+        if page == .welcome {
+          HStack {
+            Label("Launcher shortcut", systemImage: "keyboard").fontWeight(.medium)
+            Spacer()
+            ShortcutControls(state: state)
+          }
+          Group {
+            if state.recording {
+              Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
+            } else if let message = state.message {
+              Text(message).foregroundStyle(.red)
+            } else if state.current == nil {
+              Text("Shortcut unavailable. Choose another.").foregroundStyle(.red)
+            } else {
+              Text("Click the keys to change your shortcut.")
+            }
+          }
+          .font(.callout).foregroundStyle(.secondary)
+          .frame(minHeight: 18, alignment: .leading)
+          Divider()
+        }
+        if page.includes(.accessibility) {
+          HStack {
+            Label("Selected text", systemImage: "text.cursor").fontWeight(.medium)
+            Spacer()
+            AccessibilityAccess()
+          }
+          Text(
+            "With Accessibility access, the shortcut brings selected text into the search field. You can also allow access later in Settings."
+          )
+          .font(.callout).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .padding(18)
+      .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
+      Button(action: start) {
+        Text("Get Started").frame(minWidth: 150)
+      }
+      .keyboardShortcut(.defaultAction)
+      .buttonStyle(.borderedProminent)
+      .controlSize(.large)
+      .disabled(state.recording)
+    }
+    .padding(.horizontal, 28).padding(.vertical, 30)
+    .frame(width: 500)
+    .fixedSize(horizontal: false, vertical: true)
   }
 }

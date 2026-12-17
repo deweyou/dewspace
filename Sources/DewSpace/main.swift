@@ -8,16 +8,25 @@ import Cocoa
     if settings.recording {
       settings.finishRecording()
     } else {
+      settings.dismissOnboarding()
       launcher.toggle(selectedText: SelectedText.read)
     }
   }
-  private lazy var settings: Settings = Settings(
-    shortcut: shortcut, preferences: launcher.preferences, status: status, display: display)
+  private lazy var settings: Settings = {
+    let settings = Settings(
+      shortcut: shortcut, preferences: launcher.preferences, status: status, display: display)
+    settings.onGetStarted = { [weak self] in
+      guard let self, !launcher.isVisible else { return }
+      launcher.toggle()
+    }
+    return settings
+  }()
   private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     launcher.showSettings = { [weak self] in self?.showSettings() }
-    status.button?.image = NSImage(named: "DewSpaceTemplate")
+    status.button?.image =
+      NSImage(named: "DewSpaceTemplate")
       ?? NSImage(systemSymbolName: "sparkle.magnifyingglass", accessibilityDescription: "DewSpace")
     status.button?.setAccessibilityLabel(AppBuild.name)
     status.button?.toolTip = AppBuild.name
@@ -27,13 +36,20 @@ import Cocoa
       self, selector: #selector(refreshDisplay),
       name: NSLocale.currentLocaleDidChangeNotification, object: nil)
     applyDisplayPreferences()
-    guard shortcut.restore() else {
-      showSettings()
-      return
-    }
-    status.isVisible = Settings.shouldShowMenuIcon(hasShortcut: true)
+    let page = Onboarding.pending(authorized: AXIsProcessTrusted() ? [.accessibility] : [])
+    let registered = shortcut.restore()
+    status.isVisible = Settings.shouldShowMenuIcon(hasShortcut: registered)
     let event = NSAppleEventManager.shared().currentAppleEvent
-    if !Settings.isLoginLaunch(event) {
+    guard !Settings.isLoginLaunch(event) else { return }
+    presentLauncherOrSetup(page)
+  }
+
+  private func presentLauncherOrSetup(_ page: Onboarding?) {
+    if let page {
+      settings.showOnboarding(page)
+    } else if shortcut.current == nil {
+      showSettings()
+    } else if !launcher.isVisible {
       launcher.toggle()
     }
   }
@@ -66,7 +82,8 @@ import Cocoa
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     guard item.action == #selector(checkForUpdates) else { return true }
     let updates = UpdateCheck.shared
-    item.title = display.language.resolved().text(updates.checking ? "Checking…" : "Check for Updates…")
+    item.title = display.language.resolved().text(
+      updates.checking ? "Checking…" : "Check for Updates…")
     return updates.canCheck
   }
 
@@ -87,7 +104,10 @@ import Cocoa
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    if !launcher.isVisible { launcher.toggle() }
+    if !settings.onboardingVisible {
+      presentLauncherOrSetup(
+        Onboarding.pending(authorized: AXIsProcessTrusted() ? [.accessibility] : []))
+    }
     return true
   }
 }

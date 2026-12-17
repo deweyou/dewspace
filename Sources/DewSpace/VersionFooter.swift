@@ -2,6 +2,7 @@ import SwiftUI
 
 struct VersionFooter: View {
   let language: AppLanguage
+  let showWelcome: () -> Void
   @State private var showingNotes = false
   @ObservedObject private var updates = UpdateCheck.shared
 
@@ -10,6 +11,7 @@ struct VersionFooter: View {
       Text(verbatim: "DewSpace  \(AppBuild.version) (\(AppBuild.number))")
         .monospacedDigit().foregroundStyle(.secondary)
       Spacer(minLength: 4)
+      Button("Setup Guide", action: showWelcome).buttonStyle(.borderless)
       Button("Release Notes") { showingNotes.toggle() }
         .buttonStyle(.borderless)
         .popover(isPresented: $showingNotes) {

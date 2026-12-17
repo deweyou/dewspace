@@ -106,3 +106,11 @@
 "Use selected text on shortcut" = "快捷键唤起时带入选中文字";
 "Allow Accessibility…" = "授权辅助功能…";
 "Allowed" = "已授权";
+"Setup Guide" = "使用引导";
+"Welcome to DewSpace" = "欢迎使用 DewSpace";
+"New permissions" = "新增权限";
+"Launch apps, translate text and search the web from one place." = "随时唤起，打开应用、翻译文字或搜索网页。";
+"Click the keys to change your shortcut." = "点击右侧按键即可修改快捷键。";
+"With Accessibility access, the shortcut brings selected text into the search field. You can also allow access later in Settings." = "授权后，按快捷键就能将选中的文字带入搜索框。也可稍后在设置中授权。";
+"Get Started" = "开始使用";
+"Selected text" = "带入选中文字";

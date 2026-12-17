@@ -39,11 +39,11 @@ enum SelectedText {
   }
 }
 
-struct SelectedTextSetting: View {
+struct AccessibilityAccess: View {
   @State private var authorized = AXIsProcessTrusted()
 
   var body: some View {
-    LabeledContent("Use selected text on shortcut") {
+    Group {
       if authorized {
         Label("Allowed", systemImage: "checkmark.circle.fill")
           .foregroundStyle(.secondary)
@@ -54,9 +54,9 @@ struct SelectedTextSetting: View {
         }
       }
     }
-    .padding(.horizontal, 8)
     .onAppear { authorized = AXIsProcessTrusted() }
-    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) {
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
+    {
       _ in authorized = AXIsProcessTrusted()
     }
   }
