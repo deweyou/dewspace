@@ -96,3 +96,10 @@
 "Display name" = "Display name";
 "Search alias" = "Search alias";
 "Restore original name" = "Restore original name";
+"Browser" = "Browser";
+"System default" = "System default";
+"Search engine" = "Search engine";
+"Unavailable (using system default)" = "Unavailable (using system default)";
+"Open %@ in browser" = "Open %@ in browser";
+"Search %@ for “%@”" = "Search %@ for “%@”";
+"Couldn’t open webpage." = "Couldn’t open webpage.";

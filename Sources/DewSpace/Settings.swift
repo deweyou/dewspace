@@ -35,7 +35,7 @@ private final class SettingsState {
     switch pane {
     case .general:
       let hasHint = recording || failure != nil || current == nil || !menuVisible
-      return hasHint ? 358 : 314
+      return hasHint ? 440 : 396
     case .search: return 444
     case .commands: return 266
     case .translation: return 270
@@ -254,6 +254,7 @@ private struct SettingsForm: View {
         }
         .padding(.horizontal, 8)
       }
+      BrowserSettings()
       Section {
         VersionFooter(language: state.language)
           .padding(.horizontal, 8)

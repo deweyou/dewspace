@@ -53,11 +53,18 @@ private enum LauncherMatch: Identifiable {
     }
   }
 
+  var isApp: Bool {
+    if case .app = self { return true }
+    return false
+  }
+
   var id: String {
     switch self {
     case .app(let app): app.url.path
     case .command(let command): command.rawValue
+    case .suggestion(.open): "suggestion.open"
     case .suggestion(.translate): "suggestion.translate"
+    case .suggestion(.search): "suggestion.search"
     }
   }
 }
@@ -129,6 +136,11 @@ private struct Matches: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain).focusable(false).help(item.help(in: language))
+    .overlay(alignment: .top) {
+      if index > 0 && items[index - 1].isApp != item.isApp {
+        Divider().padding(.horizontal, 14)
+      }
+    }
     .onHover { inside in hovered = inside ? item.id : nil }
   }
 
@@ -670,8 +682,15 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   }
 
   private func searchResults(for query: String) -> [LauncherMatch] {
-    preferences.search(query, in: apps).map(LauncherMatch.app)
-      + QuerySuggestion.matches(query).map(LauncherMatch.suggestion)
+    let engine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SearchEngine.key) ?? "")
+      ?? .google
+    let actions = QuerySuggestion.matches(query, engine: engine)
+    let applications = preferences.search(query, in: apps).map(LauncherMatch.app)
+    let suggestions = actions.map(LauncherMatch.suggestion)
+    if case .open(let url) = actions.first {
+      return [.suggestion(.open(url))] + applications + suggestions.dropFirst()
+    }
+    return applications + suggestions
   }
 
   private func displayResults(for query: String) {
@@ -776,7 +795,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       return false
     }.count
     let view = Matches(
-      items: matches, pinnedCount: min(pinnedCount, maxRows - 1),
+      items: matches, pinnedCount: pinnedCount < maxRows ? pinnedCount : 0,
       preferences: preferences, selection: selection, language: language,
       runningPaths: runningPaths,
       duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
@@ -832,6 +851,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
 
   private func execute(_ item: LauncherMatch) {
     switch item {
+    case .suggestion(.open(let url)): openWebPage(url)
+    case .suggestion(.search(let text, let engine)): openWebPage(engine.url(for: text))
     case .suggestion(.translate(let text)):
       setTranslationMode(true, input: text)
       submitTranslation()
@@ -842,6 +863,20 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       commandUsage.record(.settings)
       showSettings?()
     case .app(let app): launch(app)
+    }
+  }
+
+  private func openWebPage(_ url: URL) {
+    orderOut(nil)
+    Task {
+      do {
+        try await Browser.open(url)
+      } catch {
+        NSApp.activate()
+        let alert = NSAlert(error: error)
+        alert.messageText = language.text("Couldn’t open webpage.")
+        alert.runModal()
+      }
     }
   }
 

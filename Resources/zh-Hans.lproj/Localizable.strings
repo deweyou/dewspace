@@ -96,3 +96,10 @@
 "Display name" = "显示名称";
 "Search alias" = "搜索别名";
 "Restore original name" = "恢复原名";
+"Browser" = "浏览器";
+"System default" = "系统默认";
+"Search engine" = "搜索引擎";
+"Unavailable (using system default)" = "不可用（使用系统默认）";
+"Open %@ in browser" = "在浏览器中打开 %@";
+"Search %@ for “%@”" = "用 %@ 搜索“%@”";
+"Couldn’t open webpage." = "无法打开网页。";
