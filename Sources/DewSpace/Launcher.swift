@@ -134,7 +134,9 @@ private struct Matches: View {
 }
 
 private final class LauncherFieldEditor: NSTextView {
-  override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+  override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType)
+    -> Bool
+  {
     guard let text = pasteboard.string(forType: .string), text.contains(where: \.isNewline) else {
       return super.readSelection(from: pasteboard, type: type)
     }
@@ -157,7 +159,7 @@ private final class LauncherFieldCell: NSTextFieldCell {
   override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
 }
 
-final class Launcher: NSPanel, NSTextFieldDelegate {
+final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   override var canBecomeKey: Bool { true }
   var showSettings: (() -> Void)?
 
@@ -171,26 +173,29 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     }
     if flags == .command {
       switch event.charactersIgnoringModifiers {
+      case "e" where translating:
+        if !event.isARepeat { toggleComparison() }
+        return true
       case ",":
         showSettings?()
         return true
       case "v":
-        field.currentEditor()?.paste(nil)
+        inputEditor?.paste(nil)
         return true
       case "c":
-        if translating, field.currentEditor()?.selectedRange.length == 0,
+        if translating, inputEditor?.selectedRange.length == 0,
           translation.output != nil
         {
           copyTranslation()
         } else {
-          field.currentEditor()?.copy(nil)
+          inputEditor?.copy(nil)
         }
         return true
       case "x":
-        field.currentEditor()?.cut(nil)
+        inputEditor?.cut(nil)
         return true
       case "a":
-        field.currentEditor()?.selectAll(nil)
+        inputEditor?.selectAll(nil)
         return true
       default: break
       }
@@ -214,7 +219,28 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   private var translationView: NSHostingView<TranslationView>?
   private lazy var badge = NSHostingView(rootView: TranslationBadge(language: language))
   private let mark = NSHostingView(rootView: DewSpaceMark())
+  private let inputGlass = NSGlassEffectView()
   private let resultGlass = NSGlassEffectView()
+  private var compactFrame: NSRect?
+  var comparing: Bool { compactFrame != nil }
+  private var inputEditor: NSTextView? {
+    comparing ? comparisonEditor : field.currentEditor() as? NSTextView
+  }
+  private lazy var comparisonEditor: NSTextView = {
+    let editor = LauncherFieldEditor()
+    editor.isRichText = false
+    editor.allowsUndo = true
+    editor.drawsBackground = false
+    editor.font = .systemFont(ofSize: 20)
+    editor.textColor = .labelColor
+    editor.textContainer?.lineFragmentPadding = 0
+    editor.isVerticallyResizable = true
+    editor.isHorizontallyResizable = false
+    editor.autoresizingMask = [.width]
+    editor.textContainer?.widthTracksTextView = true
+    editor.delegate = self
+    return editor
+  }()
   private let gap: CGFloat = 10
   private let canvas = GlassTint()
   private let resultTint = GlassTint()
@@ -272,7 +298,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     isReleasedWhenClosed = false
     let container = NSView(frame: NSRect(origin: .zero, size: frame.size))
     contentView = container
-    let glass = NSGlassEffectView(frame: container.bounds)
+    let glass = inputGlass
+    glass.frame = container.bounds
     glass.cornerRadius = Layout.panelRadius
     glass.autoresizingMask = [.width, .minYMargin]
     container.addSubview(glass)
@@ -373,6 +400,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
 
   override func orderOut(_ sender: Any?) {
     if translating {
+      if comparing { resetComparison() }
       speech.stop()
       translationTask?.cancel()
       translationTask = nil
@@ -396,6 +424,23 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   func controlTextDidChange(_ notification: Notification) { search() }
+
+  func textDidChange(_ notification: Notification) {
+    if comparing { search() }
+  }
+
+  func textView(_ textView: NSTextView, doCommandBy command: Selector) -> Bool {
+    guard comparing, !textView.hasMarkedText() else { return false }
+    switch command {
+    case #selector(NSResponder.insertNewline(_:)),
+      #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+      if NSApp.currentEvent?.isARepeat != true { submitTranslation() }
+    case #selector(NSResponder.cancelOperation(_:)):
+      toggleComparison()
+    default: return false
+    }
+    return true
+  }
 
   override func sendEvent(_ event: NSEvent) {
     if event.type == .flagsChanged {
@@ -426,7 +471,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private var searchText: String {
-    guard let editor = field.currentEditor() as? NSTextView else { return field.stringValue }
+    guard let editor = inputEditor else { return field.stringValue }
     guard editor.hasMarkedText(), let range = Range(editor.markedRange(), in: editor.string)
     else { return editor.string }
     let letters = editor.string[range].filter { $0 != "'" && $0 != "’" }
@@ -441,7 +486,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       translationTask?.cancel()
       translationTask = nil
       translation = .ready
-      translationQuery = TranslationQuery(query, preferences: translationPreferences,
+      translationQuery = TranslationQuery(
+        query, preferences: translationPreferences,
         source: sourceOverride, target: targetOverride)
       if targetOverride == translationQuery.source { targetOverride = nil }
       displayedQuery = query
@@ -456,7 +502,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
   }
 
   private func speak(_ part: SpeechPart) {
-    guard translating, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else {
+    guard translating, inputEditor?.hasMarkedText() != true else {
       return
     }
     speech.toggle(part, query: translationQuery, output: translation.output)
@@ -515,7 +561,48 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       targetOverride = value
     }
     search()
-    makeFirstResponder(field)
+    makeFirstResponder(comparing ? comparisonEditor : field)
+  }
+
+  private func resetComparison() {
+    makeFirstResponder(nil)
+    compactFrame = nil
+    inputGlass.isHidden = false
+    resultTint.offsetFromTop = header + gap
+    comparisonEditor.undoManager?.removeAllActions()
+    comparisonEditor.string = ""
+  }
+
+  func toggleComparison() {
+    guard translating, inputEditor?.hasMarkedText() != true else { return }
+    let selection = inputEditor?.selectedRange()
+    if let compactFrame {
+      resetComparison()
+      field.stringValue = displayedQuery
+      setFrame(compactFrame, display: false)
+      render()
+      makeFirstResponder(field)
+    } else {
+      guard !translationQuery.text.isEmpty else { return }
+      compactFrame = frame
+      makeFirstResponder(nil)
+      inputGlass.isHidden = true
+      resultTint.offsetFromTop = 0
+      comparisonEditor.string = displayedQuery
+      render()
+      contentView?.layoutSubtreeIfNeeded()
+      makeFirstResponder(comparisonEditor)
+    }
+    if let selection, NSMaxRange(selection) <= displayedQuery.utf16.count {
+      inputEditor?.setSelectedRange(selection)
+      let visible = comparing ? NSRange(location: 0, length: 0) : selection
+      inputEditor?.scrollRangeToVisible(visible)
+    }
+  }
+
+  private func copyOriginal() {
+    pasteboard.clearContents()
+    pasteboard.setString(displayedQuery, forType: .string)
   }
 
   private func copyTranslation() {
@@ -559,31 +646,49 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     if mark.rootView.active != active { mark.rootView.active = active }
   }
 
+  private func textHeight(_ text: String, width: CGFloat) -> CGFloat {
+    let bounds = (text as NSString).boundingRect(
+      with: NSSize(width: max(1, width), height: 1000),
+      options: [.usesLineFragmentOrigin, .usesFontLeading],
+      attributes: [.font: NSFont.systemFont(ofSize: 20)])
+    return ceil(bounds.height)
+  }
+
   private func render() {
     let empty = displayedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     originalButton.isHidden = !translating || empty
     let height: CGFloat
-    if translating {
+    if comparing {
+      let area = (screen ?? NSScreen.main)?.visibleFrame ?? frame
+      let width = min(960, area.width - 32)
+      let column = width / 2 - 54
+      let content = max(
+        textHeight(displayedQuery, width: column),
+        textHeight(translation.output ?? "", width: column))
+      height = min(420, max(220, top - area.minY - 20), max(220, content + 136))
+      let target = NSRect(
+        x: (area.midX - width / 2).rounded(), y: top - height,
+        width: width, height: height)
+      if frame != target { setFrame(target, display: false) }
+    } else if translating {
       switch translation {
       case .ready, .loading: height = 54
       case .translated(let text, _):
-        let bounds = (text as NSString).boundingRect(
-          with: NSSize(width: max(1, frame.width - 104), height: 1000),
-          options: [.usesLineFragmentOrigin, .usesFontLeading],
-          attributes: [.font: NSFont.systemFont(ofSize: 20)])
-        height = min(240, max(102, ceil(bounds.height) + 70))
+        height = min(240, max(102, textHeight(text, width: frame.width - 104) + 70))
       case .missingLanguages, .failed: height = 118
       }
     } else {
       height =
         CGFloat(max(1, min(matches.count, maxRows))) * Layout.rowHeight + 2 * Layout.resultInset
     }
-    let total = header + (empty ? 0 : gap + height)
-    setFrame(
-      NSRect(x: frame.minX, y: top - total, width: frame.width, height: total), display: false)
-    translationView?.removeFromSuperview()
-    translationView = nil
-    guard !empty else {
+    if !comparing {
+      let total = header + (empty ? 0 : gap + height)
+      setFrame(
+        NSRect(x: frame.minX, y: top - total, width: frame.width, height: total), display: false)
+      translationView?.removeFromSuperview()
+      translationView = nil
+    }
+    guard comparing || !empty else {
       resultGlass.isHidden = true
       results?.removeFromSuperview()
       results = nil
@@ -598,9 +703,18 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
       let view = TranslationView(
         query: translationQuery, state: translation,
         language: language, speechButton: makeSpeechButton(.translation),
+        originalSpeech: makeSpeechButton(.original),
+        editor: comparing ? comparisonEditor : nil,
+        toggleComparison: { [weak self] in self?.toggleComparison() },
+        copyOriginal: { [weak self] in self?.copyOriginal() },
         sourceOverride: sourceOverride, targetOverride: targetOverride,
         choose: { [weak self] in self?.chooseLanguage($0, for: $1) }
       ) { [weak self] in self?.submitTranslation() }
+      if let translationView {
+        translationView.frame = resultTint.bounds
+        translationView.rootView = view
+        return
+      }
       let host = NSHostingView(rootView: view)
       host.sizingOptions = []
       host.frame = resultTint.bounds

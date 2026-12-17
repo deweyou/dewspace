@@ -17,6 +17,10 @@ struct TranslationView: View {
   let state: TranslationState
   let language: AppLanguage
   let speechButton: SpeechButton
+  let originalSpeech: SpeechButton
+  let editor: NSTextView?
+  let toggleComparison: () -> Void
+  let copyOriginal: () -> Void
   let sourceOverride: TranslationLanguage?
   let targetOverride: TranslationLanguage?
   let choose: (TranslationLanguage?, SpeechPart) -> Void
@@ -52,54 +56,154 @@ struct TranslationView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      switch state {
-      case .translated(let text, _):
-        HStack(alignment: .top, spacing: 12) {
-          ScrollView {
-            Text(verbatim: text).font(.system(size: 20))
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          .scrollBounceBehavior(.basedOnSize)
-          speechButton.padding(.trailing, -6).offset(y: -3)
-        }
-      case .missingLanguages:
-        Link(
-          language.text("Download offline languages in System Settings ↗"),
-          destination: TranslationSettings.manageURL)
-      case .failed:
-        Text(language.text("Translation failed. Press Return to retry."))
-      default: EmptyView()
-      }
-      HStack(spacing: 12) {
-        HStack(spacing: 6) {
-          selector(.original)
-          Image(systemName: "arrow.right").imageScale(.small)
-          selector(.translation)
-        }
-        if case .translated(_, let provider) = state {
-          Text(provider == "Youdao" ? language.text("Youdao") : provider)
-        } else if state == .ready {
-          Text("Google")
-        }
-        Spacer()
-        if state == .loading {
-          ProgressView().controlSize(.small)
-          Text(language.text("Translating…"))
-        } else {
-          Button(action: submit) {
-            HStack(spacing: 5) {
-              Text(
-                language.text(
-                  state.output != nil ? "Copy" : state == .ready ? "Translate" : "Retry"))
-              Image(systemName: "return")
+    if let editor {
+      HStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 16) {
+          HStack(spacing: 16) {
+            Button(action: toggleComparison) {
+              HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                Text(language.text("Back"))
+              }
+              .foregroundStyle(Color.accentColor)
+              .frame(height: 32)
+              .contentShape(Rectangle())
             }
-          }.buttonStyle(.plain).foregroundStyle(.primary)
+            .buttonStyle(.plain)
+            .help(language.text("Back") + "  ⌘E")
+            selector(.original)
+            Spacer()
+            originalSpeech.disabled(query.text.isEmpty)
+          }
+          ComparisonInput(editor: editor, title: language.text("Source text"))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+          Button(action: copyOriginal) {
+            Label(language.text("Copy original"), systemImage: "doc.on.doc")
+          }
+          .buttonStyle(.plain)
+          .disabled(query.text.isEmpty)
+          .frame(height: 24)
+        }
+        .padding(.horizontal, 24).padding(.vertical, 16)
+        .frame(maxWidth: .infinity)
+        Divider()
+        VStack(alignment: .leading, spacing: 16) {
+          HStack {
+            selector(.translation)
+            Spacer()
+            speechButton.disabled(state.output == nil)
+          }
+          result.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+          HStack {
+            provider
+            Spacer()
+            action
+          }.frame(height: 24)
+        }
+        .padding(.horizontal, 24).padding(.vertical, 16)
+        .frame(maxWidth: .infinity)
+      }
+      .font(.system(size: 13))
+    } else {
+      VStack(alignment: .leading, spacing: 12) {
+        if state.output != nil {
+          HStack(alignment: .top, spacing: 12) {
+            result
+            speechButton.padding(.trailing, -6).offset(y: -3)
+          }
+        } else {
+          result
+        }
+        HStack(spacing: 12) {
+          HStack(spacing: 6) {
+            selector(.original)
+            Image(systemName: "arrow.right").imageScale(.small)
+            selector(.translation)
+          }
+          provider
+          Spacer()
+          Button(action: toggleComparison) {
+            Image(systemName: "rectangle.split.2x1")
+              .font(.system(size: 16, weight: .medium))
+              .frame(width: 28, height: 22)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(language.text("Compare texts"))
+          .help(language.text("Compare texts") + "  ⌘E")
+          action
+        }
+        .font(.system(size: 13)).foregroundStyle(.secondary)
+      }
+      .padding(.horizontal, 24).padding(.vertical, 16)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  @ViewBuilder private var result: some View {
+    switch state {
+    case .translated(let text, _):
+      ScrollView {
+        Text(verbatim: text).font(.system(size: 20))
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+    case .missingLanguages:
+      Link(
+        language.text("Download offline languages in System Settings ↗"),
+        destination: TranslationSettings.manageURL)
+    case .failed:
+      Text(language.text("Translation failed. Press Return to retry."))
+    case .ready:
+      if editor != nil {
+        Text(language.text("Press Return to translate")).font(.system(size: 20)).foregroundStyle(
+          .tertiary)
+      }
+    case .loading:
+      if editor != nil { Color.clear }
+    }
+  }
+
+  @ViewBuilder private var provider: some View {
+    if case .translated(_, let provider) = state {
+      Text(provider == "Youdao" ? language.text("Youdao") : provider).foregroundStyle(.secondary)
+    } else if state == .ready {
+      Text("Google").foregroundStyle(.secondary)
+    }
+  }
+
+  @ViewBuilder private var action: some View {
+    if state == .loading {
+      ProgressView().controlSize(.small)
+      Text(language.text("Translating…"))
+    } else {
+      Button(action: submit) {
+        HStack(spacing: 5) {
+          Text(
+            language.text(state.output != nil ? "Copy" : state == .ready ? "Translate" : "Retry"))
+          Image(systemName: "return")
         }
       }
-      .font(.system(size: 13)).foregroundStyle(.secondary)
+      .buttonStyle(.plain).foregroundStyle(.primary)
+      .disabled(query.text.isEmpty)
     }
-    .padding(.horizontal, 24).padding(.vertical, 16)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+
+private struct ComparisonInput: NSViewRepresentable {
+  let editor: NSTextView
+  let title: String
+
+  func makeNSView(context: Context) -> NSScrollView {
+    let scroll = NSScrollView()
+    scroll.drawsBackground = false
+    scroll.hasVerticalScroller = true
+    scroll.autohidesScrollers = true
+    scroll.documentView = editor
+    return scroll
+  }
+
+  func updateNSView(_ view: NSScrollView, context: Context) {
+    editor.setAccessibilityLabel(title)
   }
 }
