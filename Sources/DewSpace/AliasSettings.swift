@@ -2,6 +2,9 @@ import AppKit
 import SwiftUI
 
 struct SettingsSearchField: View {
+  static let height: CGFloat = 36
+  static let cornerRadius: CGFloat = 10
+
   let prompt: LocalizedStringKey
   @Binding var query: String
 
@@ -21,8 +24,9 @@ struct SettingsSearchField: View {
         .accessibilityLabel("Clear search")
       }
     }
-    .padding(10)
-    .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+    .padding(.horizontal, 10)
+    .frame(height: Self.height)
+    .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: Self.cornerRadius))
   }
 }
 

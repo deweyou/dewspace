@@ -59,3 +59,19 @@ import Testing
   restored.setAliases([], for: app)
   #expect(restored.aliases(for: app).isEmpty)
 }
+
+@MainActor @Test func sameNamedAppsKeepSeparateAliases() throws {
+  let suite = UUID().uuidString
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let prefs = SearchPreferences(defaults: defaults)
+  let installed = Application(url: URL(filePath: "/Applications/Example.app"), name: "Example")
+  let imported = Application(url: URL(filePath: "/Tools/Example.app"), name: "Example")
+  let apps = [installed, imported]
+  prefs.setAliases(["stable"], for: installed)
+  prefs.setAliases(["preview"], for: imported)
+  #expect(Set(prefs.search("Example", in: apps).map(\.id)) == Set(apps.map(\.id)))
+  #expect(prefs.search("preview", in: apps).map(\.id) == [imported.id])
+  prefs.setAliases([], for: imported)
+  #expect(prefs.search("stable", in: apps).map(\.id) == [installed.id])
+}

@@ -24,15 +24,10 @@ struct SearchSettings: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack {
         SettingsSearchField(prompt: "Search apps or aliases", query: $query)
-        Button {
-          importing = true
-        } label: {
-          Label("Add app…", systemImage: "plus")
-        }
-        .labelStyle(.iconOnly)
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
-        .help("Add app…")
+        AddApplicationButton(label: language.text("Add app")) { importing = true }
+          .frame(width: SettingsSearchField.height, height: SettingsSearchField.height)
+          .background(
+            Color.accentColor, in: RoundedRectangle(cornerRadius: SettingsSearchField.cornerRadius))
       }
       if matches.isEmpty && missing.isEmpty {
         ContentUnavailableView("No apps found", systemImage: "magnifyingglass")
@@ -113,5 +108,40 @@ struct SearchSettings: View {
     } header: {
       Text(title).font(.headline).padding(.leading, 10)
     }
+  }
+}
+
+// Use the native button for both the tooltip and the cursor over its entire hit area.
+private struct AddApplicationButton: NSViewRepresentable {
+  let label: String
+  let action: () -> Void
+
+  final class Button: NSButton {
+    var onPress: (() -> Void)?
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
+
+    @objc func addApplication() { onPress?() }
+
+    override func resetCursorRects() {
+      addCursorRect(bounds, cursor: .pointingHand)
+    }
+  }
+
+  func makeNSView(context: Context) -> Button {
+    let button = Button(frame: .zero)
+    button.isBordered = false
+    button.imagePosition = .imageOnly
+    button.image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)?
+      .withSymbolConfiguration(.init(pointSize: 16, weight: .semibold))
+    button.contentTintColor = .white
+    button.target = button
+    button.action = #selector(Button.addApplication)
+    return button
+  }
+
+  func updateNSView(_ button: Button, context: Context) {
+    button.onPress = action
+    button.toolTip = label
+    button.setAccessibilityLabel(label)
   }
 }

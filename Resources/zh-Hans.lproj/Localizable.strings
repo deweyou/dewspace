@@ -83,7 +83,7 @@
 "Alias" = "输入别名";
 "Remove alias" = "删除别名";
 "Cancel" = "取消";
-"Add app…" = "添加应用…";
+"Add app" = "添加应用";
 "Remove import" = "移除导入";
 "Keep the app on disk." = "仅移除导入记录，不删除应用。";
 "Imported apps" = "手动添加";
