@@ -15,26 +15,21 @@ private final class SettingsState {
   var recording = false
   var current: Shortcut?
   var language = AppLanguage.system.resolved()
-  enum Failure {
-    case login
-    case shortcut(String)
+  var loginFailed = false
+  var shortcutIssue: ShortcutIssue?
+
+  func refreshShortcutIssue() {
+    shortcutIssue = current?.systemWarning ?? shortcut.startupFailure
   }
-  var failure: Failure?
-  var message: String? {
-    switch failure {
-    case .login: language.text("Couldn’t change the login setting.")
-    case .shortcut(let label):
-      String(format: language.text("%@ is unavailable. Choose another shortcut."), label)
-    case nil: nil
-    }
-  }
+
   var apps: [Application] = []
   var query = ""
   var pane = SettingsPane.general {
     didSet {
       guard oldValue != pane else { return }
       recording = false
-      failure = nil
+      loginFailed = false
+      if pane == .general { refreshShortcutIssue() }
       onPaneChange?()
     }
   }
@@ -62,7 +57,7 @@ private final class SettingsState {
   func toggleLogin(_ enabled: Bool) {
     let service = SMAppService.mainApp
     defer { loginEnabled = service.status == .enabled }
-    failure = nil
+    loginFailed = false
     do {
       if enabled {
         if service.status != .requiresApproval { try service.register() }
@@ -71,7 +66,7 @@ private final class SettingsState {
         try service.unregister()
       }
     } catch {
-      failure = .login
+      loginFailed = true
       NSLog("Login item update failed: %@", error.localizedDescription)
     }
   }
@@ -89,7 +84,7 @@ private final class SettingsState {
   func record(_ event: NSEvent) {
     if event.keyCode == 53 {
       recording = false
-      failure = nil
+      refreshShortcutIssue()
     } else if let candidate = Shortcut.recorded(event) {
       saveShortcut(candidate)
     } else {
@@ -99,9 +94,40 @@ private final class SettingsState {
 
   func saveShortcut(_ candidate: Shortcut) {
     recording = false
-    failure = shortcut.register(candidate) ? nil : .shortcut(candidate.label)
+    shortcutIssue = shortcut.register(candidate)
     current = shortcut.current
     syncMenuIcon()
+  }
+}
+
+private struct ShortcutHint: View {
+  let state: SettingsState
+  var welcome = false
+
+  var body: some View {
+    Group {
+      if state.recording {
+        Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
+      } else if let issue = state.shortcutIssue {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+          Image(
+            systemName: issue.isWarning
+              ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill"
+          )
+          .foregroundStyle(issue.isWarning ? Color.orange : Color.red)
+          .accessibilityHidden(true)
+          Text(verbatim: issue.message(in: state.language))
+            .foregroundStyle(issue.isWarning ? Color.primary : Color.red)
+        }
+      } else if state.current == nil {
+        Text("Shortcut unavailable. Choose another.").foregroundStyle(.red)
+      } else if welcome {
+        Text("Click the keys to change your shortcut.")
+      }
+    }
+    .font(.callout)
+    .foregroundStyle(.secondary)
+    .fixedSize(horizontal: false, vertical: true)
   }
 }
 
@@ -118,7 +144,7 @@ private struct ShortcutControls: View {
     let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
     HStack(spacing: 0) {
       Button {
-        state.failure = nil
+        state.refreshShortcutIssue()
         state.recording.toggle()
       } label: {
         Group {
@@ -162,8 +188,9 @@ private struct ShortcutControls: View {
     .overlay {
       shape.strokeBorder(
         state.recording ? Color.accentColor : Color.primary.opacity(hovering ? 0.32 : 0.16),
-        lineWidth: state.recording ? 2 : 1)
-        .allowsHitTesting(false)
+        lineWidth: state.recording ? 2 : 1
+      )
+      .allowsHitTesting(false)
     }
     .fixedSize()
   }
@@ -276,15 +303,18 @@ private struct SettingsForm: View {
   private var general: some View {
     Form {
       Section {
-        LabeledContent {
-          ShortcutControls(state: state)
-        } label: {
-          HStack(spacing: 10) {
-            DewSpaceMark(size: 24, active: true, presentation: state.presentation)
-              .frame(width: 24, height: 44)
-              .frame(height: 40)
-            Text("Launcher shortcut").fontWeight(.semibold)
+        VStack(alignment: .leading, spacing: 4) {
+          LabeledContent {
+            ShortcutControls(state: state)
+          } label: {
+            HStack(spacing: 10) {
+              DewSpaceMark(size: 24, active: true, presentation: state.presentation)
+                .frame(width: 24, height: 44)
+                .frame(height: 40)
+              Text("Launcher shortcut").fontWeight(.semibold)
+            }
           }
+          ShortcutHint(state: state)
         }
         .padding(.horizontal, 8)
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
@@ -297,12 +327,8 @@ private struct SettingsForm: View {
         .disabled(state.current == nil)
         .padding(.horizontal, 8)
       } footer: {
-        if state.recording {
-          Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
-        } else if let message = state.message {
-          Text(message).foregroundStyle(.red)
-        } else if state.current == nil {
-          Text("Shortcut unavailable. Choose another.").foregroundStyle(.red)
+        if state.loginFailed {
+          Text("Couldn’t change the login setting.").foregroundStyle(.red)
         } else if !state.menuVisible {
           Text("Type / in the launcher and choose Open Settings.")
         }
@@ -411,6 +437,9 @@ final class Settings: NSWindow {
 
   @objc private func syncLogin() {
     refreshAccessVisibility()
+    if (isVisible || onboardingVisible) && state.shortcutIssue?.isWarning != false {
+      state.refreshShortcutIssue()
+    }
     state.loginEnabled = SMAppService.mainApp.status == .enabled
   }
 
@@ -476,7 +505,8 @@ final class Settings: NSWindow {
 
   func finishRecording() {
     state.recording = false
-    state.failure = nil
+    state.loginFailed = false
+    state.refreshShortcutIssue()
   }
 
   override func resignKey() {
@@ -599,19 +629,8 @@ private struct WelcomeView: View {
             Spacer()
             ShortcutControls(state: state)
           }
-          Group {
-            if state.recording {
-              Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
-            } else if let message = state.message {
-              Text(message).foregroundStyle(.red)
-            } else if state.current == nil {
-              Text("Shortcut unavailable. Choose another.").foregroundStyle(.red)
-            } else {
-              Text("Click the keys to change your shortcut.")
-            }
-          }
-          .font(.callout).foregroundStyle(.secondary)
-          .frame(minHeight: 18, alignment: .leading)
+          ShortcutHint(state: state, welcome: true)
+            .frame(minHeight: 18, alignment: .leading)
           Divider()
         }
         if page.includes(.accessibility) {

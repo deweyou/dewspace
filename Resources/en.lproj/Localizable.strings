@@ -122,3 +122,5 @@
 "Search settings" = "Search settings";
 "Version" = "Version";
 "Accessibility lets DewSpace read selected text only when you use the launcher shortcut." = "Accessibility lets DewSpace read selected text only when you use the launcher shortcut.";
+"%@ is already in use. Choose another shortcut." = "%@ is already in use. Choose another shortcut.";
+"%@ may conflict with a macOS shortcut. You can keep it or choose another." = "%@ may conflict with a macOS shortcut. You can keep it or choose another.";

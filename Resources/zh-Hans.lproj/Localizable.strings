@@ -122,3 +122,5 @@
 "Search settings" = "搜索设置";
 "Version" = "版本";
 "Accessibility lets DewSpace read selected text only when you use the launcher shortcut." = "授权辅助功能后，DewSpace 仅在你按快捷键唤起时读取选中的文字。";
+"%@ is already in use. Choose another shortcut." = "%@ 已被占用，请换一个快捷键。";
+"%@ may conflict with a macOS shortcut. You can keep it or choose another." = "%@ 可能与系统快捷键冲突，可继续使用或更换。";

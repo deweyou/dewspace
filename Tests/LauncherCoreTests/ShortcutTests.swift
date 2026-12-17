@@ -37,3 +37,26 @@ import Testing
   #expect(try index("1", [.command, .shift]) == nil)
   #expect(try index("1", []) == nil)
 }
+
+@Test func systemShortcutRequiresEnabledExactCombination() {
+  let shortcut = Shortcut.standard
+  let entry: [String: Any] = [
+    "kHISymbolicHotKeyEnabled": true,
+    "kHISymbolicHotKeyCode": shortcut.key,
+    "kHISymbolicHotKeyModifiers": shortcut.modifiers,
+  ]
+  #expect(shortcut.matchesEnabledSystemShortcut(in: [entry]))
+  for (key, value) in [
+    ("kHISymbolicHotKeyEnabled", false as Any),
+    ("kHISymbolicHotKeyCode", shortcut.key + 1 as Any),
+    ("kHISymbolicHotKeyModifiers", shortcut.modifiers + 1 as Any),
+  ] {
+    var changed = entry
+    changed[key] = value
+    #expect(!shortcut.matchesEnabledSystemShortcut(in: [changed]))
+  }
+  #expect(!shortcut.matchesEnabledSystemShortcut(in: [[:]]))
+  #expect(ShortcutIssue.system(shortcut.label).isWarning)
+  #expect(!ShortcutIssue.occupied(shortcut.label).isWarning)
+  #expect(!ShortcutIssue.unavailable(shortcut.label).isWarning)
+}
