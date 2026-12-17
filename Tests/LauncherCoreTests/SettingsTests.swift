@@ -70,10 +70,13 @@ import Testing
 
 @Test func sidebarGroupsAndSearchCoverSettings() {
   let panes = SettingsPane.allCases
-  #expect(panes.filter { $0.group == .basics } == [.general, .appearance, .permissions])
+  #expect(panes.filter { $0.group == .basics } == [.general, .permissions])
   #expect(
     panes.filter { $0.group == .features } == [.applications, .commands, .webSearch, .translation])
   #expect(panes.filter { $0.group == .information } == [.about])
+  for query in ["appearance", "interface language", "light", "dark"] {
+    #expect(SettingsPane.matching(query, language: .english) == [.general])
+  }
   #expect(SettingsPane.matching("  ", language: .english) == panes)
   #expect(SettingsPane.matching(" browser ", language: .chinese) == [.webSearch])
   #expect(SettingsPane.matching("aliases", language: .english) == [.applications, .commands])

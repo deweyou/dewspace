@@ -263,7 +263,6 @@ private struct SettingsForm: View {
     Group {
       switch state.pane {
       case .general: general
-      case .appearance: appearance
       case .permissions:
         Form {
           Section {
@@ -322,11 +321,6 @@ private struct SettingsForm: View {
           Text("Couldn’t change the login setting.").foregroundStyle(.red)
         }
       }
-    }
-  }
-
-  private var appearance: some View {
-    Form {
       Section {
         Picker(selection: $display.language) {
           Text("System").tag(AppLanguage.system)
