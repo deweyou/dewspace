@@ -1,8 +1,6 @@
 import SwiftUI
 
 enum SelectedText {
-  static let disabledKey = "ignoreSelectedText"
-
   static func singleLine(_ text: String) -> String {
     text.split(whereSeparator: \.isNewline)
       .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -11,7 +9,7 @@ enum SelectedText {
   }
 
   @MainActor static func read() -> String? {
-    guard !UserDefaults.standard.bool(forKey: disabledKey), AXIsProcessTrusted(),
+    guard AXIsProcessTrusted(),
       let app = NSWorkspace.shared.frontmostApplication,
       app.processIdentifier != ProcessInfo.processInfo.processIdentifier
     else { return nil }
@@ -42,30 +40,23 @@ enum SelectedText {
 }
 
 struct SelectedTextSetting: View {
-  @AppStorage(SelectedText.disabledKey) private var disabled = false
   @State private var authorized = AXIsProcessTrusted()
 
   var body: some View {
-    Group {
+    LabeledContent("Use selected text on shortcut") {
       if authorized {
-        Toggle(
-          "Use selected text on shortcut",
-          isOn: Binding(
-            get: { !disabled }, set: { disabled = !$0 }))
+        Label("Allowed", systemImage: "checkmark.circle.fill")
+          .foregroundStyle(.secondary)
       } else {
-        LabeledContent("Use selected text on shortcut") {
-          Button("Allow Accessibility…") {
-            disabled = false
-            let prompt = "AXTrustedCheckOptionPrompt"
-            AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-          }
+        Button("Allow Accessibility…") {
+          let prompt = "AXTrustedCheckOptionPrompt"
+          AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
         }
       }
     }
     .padding(.horizontal, 8)
     .onAppear { authorized = AXIsProcessTrusted() }
-    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
-    {
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) {
       _ in authorized = AXIsProcessTrusted()
     }
   }
