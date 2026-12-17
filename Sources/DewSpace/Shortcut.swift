@@ -10,6 +10,12 @@ struct Shortcut: Codable, Equatable {
     ? Shortcut(key: UInt32(kVK_Space), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧Space")
     : Shortcut(key: UInt32(kVK_Space), modifiers: UInt32(cmdKey | shiftKey), label: "⇧⌘Space")
 
+  var displayLabel: String {
+    let modifiers = label.prefix { "⌃⌥⇧⌘".contains($0) }
+    return (modifiers.map(String.init) + [String(label.dropFirst(modifiers.count))])
+      .joined(separator: " ")
+  }
+
   static func recorded(_ event: NSEvent) -> Shortcut? {
     let flags = event.modifierFlags
     guard !flags.intersection([.command, .option, .control]).isEmpty else { return nil }

@@ -105,67 +105,67 @@ private final class SettingsState {
   }
 }
 
-private struct ShortcutKeys: View {
-  let shortcut: Shortcut
-  @Environment(\.colorScheme) private var scheme
-  @State private var hovering = false
-
-  var body: some View {
-    HStack(spacing: 4) {
-      ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
-        Text(verbatim: key)
-          .font(.system(size: key.count > 1 ? 12 : 14, weight: .medium))
-          .padding(.horizontal, 6)
-          .frame(minWidth: 27, minHeight: 27)
-          .background {
-            RoundedRectangle(cornerRadius: 6)
-              .fill(scheme == .dark ? Color.white.opacity(0.12) : .white)
-              .strokeBorder(hovering ? Color.accentColor : .primary.opacity(0.12), lineWidth: 0.75)
-              .shadow(color: .black.opacity(0.14), radius: 0.6, y: 1)
-          }
-      }
-    }
-    .contentShape(Rectangle())
-    .onHover { hovering = $0 }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: shortcut.label))
-  }
-
-  private var keys: [String] {
-    let modifiers = shortcut.label.prefix { "⌃⌥⇧⌘".contains($0) }
-    return modifiers.map(String.init) + [String(shortcut.label.dropFirst(modifiers.count))]
-  }
-}
-
 private struct ShortcutControls: View {
   let state: SettingsState
+  @State private var hovering = false
+
+  private var canReset: Bool {
+    if let current = state.current { return current != .standard }
+    return false
+  }
 
   var body: some View {
-    if let current = state.current, current != .standard, !state.recording {
+    let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+    HStack(spacing: 0) {
       Button {
-        state.saveShortcut(.standard)
+        state.failure = nil
+        state.recording.toggle()
       } label: {
-        Image(systemName: "arrow.counterclockwise")
+        Group {
+          if let current = state.current, !state.recording {
+            Text(verbatim: current.displayLabel)
+              .font(.system(size: 14, weight: .medium))
+              .accessibilityLabel(Text(verbatim: current.label))
+          } else {
+            Text(state.recording ? "Press keys…" : "Record shortcut")
+              .foregroundStyle(Color.accentColor)
+          }
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
       }
-      .buttonStyle(.borderless)
-      .help("Restore default shortcut")
-      .accessibilityLabel("Restore default shortcut")
-    }
-    Button {
-      state.failure = nil
-      state.recording.toggle()
-    } label: {
-      if let current = state.current, !state.recording {
-        ShortcutKeys(shortcut: current)
-      } else {
-        Text(state.recording ? "Press keys…" : "Record shortcut")
-          .foregroundStyle(Color.accentColor)
-          .padding(.horizontal, 8)
-          .frame(height: 28)
+      .help(state.recording ? "Cancel" : "Click to record a shortcut")
+      .onHover { hovering = $0 }
+      if state.recording || canReset {
+        Divider().frame(height: 16)
+        Button {
+          if state.recording {
+            state.recording = false
+          } else {
+            state.saveShortcut(.standard)
+          }
+        } label: {
+          Image(systemName: state.recording ? "xmark" : "arrow.counterclockwise")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 30, height: 30)
+            .contentShape(Rectangle())
+        }
+        .help(state.recording ? "Cancel" : "Restore default shortcut")
+        .accessibilityLabel(state.recording ? "Cancel" : "Restore default shortcut")
       }
     }
     .buttonStyle(.plain)
-    .help("Click to record a shortcut")
+    .frame(width: 156, height: 30)
+    .background(Color(nsColor: .textBackgroundColor), in: shape)
+    .overlay {
+      shape.strokeBorder(
+        state.recording ? Color.accentColor : Color.primary.opacity(hovering ? 0.32 : 0.16),
+        lineWidth: state.recording ? 2 : 1)
+        .allowsHitTesting(false)
+    }
+    .fixedSize()
   }
 }
 

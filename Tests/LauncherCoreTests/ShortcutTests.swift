@@ -17,6 +17,8 @@ import Testing
   #expect(Shortcut.recorded(space) == nil)
   #expect(Shortcut.recorded(shift) == nil)
   #expect(Shortcut.recorded(standard) == .standard)
+  #expect(Shortcut.standard.displayLabel == "⇧ ⌘ Space")
+  #expect(Shortcut.standard.label == "⇧⌘Space")
 }
 
 @MainActor @Test func numericShortcutsRespectModifiersAndBounds() throws {
