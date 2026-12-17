@@ -20,7 +20,7 @@
 "Launcher shortcut" = "唤起快捷键";
 "Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels." = "使用 ⌘、⌥ 或 ⌃ 搭配字母、数字或空格。按 Esc 取消。";
 "Shortcut unavailable. Choose another." = "无法注册快捷键，请换一个组合。";
-"Press ⌘, in the launcher to open Settings." = "在启动器中按 ⌘, 打开设置。";
+"Type / in the launcher and choose Open Settings." = "在启动器中输入 /，选择「打开设置」。";
 "App" = "应用";
 "Search aliases" = "搜索别名";
 "Separate aliases with commas" = "用逗号分隔多个别名";

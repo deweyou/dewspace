@@ -185,9 +185,6 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       case "e" where translating:
         if !event.isARepeat { toggleComparison() }
         return true
-      case ",":
-        showSettings?()
-        return true
       case "v":
         inputEditor?.paste(nil)
         return true

@@ -20,7 +20,7 @@
 "Launcher shortcut" = "Launcher shortcut";
 "Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels." = "Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.";
 "Shortcut unavailable. Choose another." = "Shortcut unavailable. Choose another.";
-"Press ⌘, in the launcher to open Settings." = "Press ⌘, in the launcher to open Settings.";
+"Type / in the launcher and choose Open Settings." = "Type / in the launcher and choose Open Settings.";
 "App" = "App";
 "Search aliases" = "Search aliases";
 "Separate aliases with commas" = "Separate aliases with commas";

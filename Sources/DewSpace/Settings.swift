@@ -195,7 +195,7 @@ private struct SettingsForm: View {
         } else if state.current == nil {
           Text("Shortcut unavailable. Choose another.").foregroundStyle(.red)
         } else if !state.menuVisible {
-          Text("Press ⌘, in the launcher to open Settings.")
+          Text("Type / in the launcher and choose Open Settings.")
         }
       }
 

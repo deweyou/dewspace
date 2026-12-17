@@ -45,7 +45,7 @@ import Cocoa
     launcher.setLanguage(language)
     let menu = NSMenu()
     menu.addItem(
-      withTitle: language.text("Settings…"), action: #selector(showSettings), keyEquivalent: ","
+      withTitle: language.text("Settings…"), action: #selector(showSettings), keyEquivalent: ""
     ).target = self
     menu.addItem(
       withTitle: language.text("Check for Updates…"), action: #selector(checkForUpdates),
