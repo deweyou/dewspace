@@ -230,7 +230,7 @@ private struct SettingsForm: View {
     return VStack(spacing: 6) {
       SettingsSearchField(
         prompt: "Search settings",
-        query: Binding(get: { state.filter }, set: state.filterPanes)
+        query: Binding(get: { state.filter }, set: { state.filterPanes($0) })
       )
       .padding(.horizontal, 12)
       .padding(.top, 42)
