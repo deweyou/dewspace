@@ -63,3 +63,5 @@
 "Copy original" = "复制原文";
 "Source text" = "原文";
 "Press Return to translate" = "按回车翻译";
+"Auto-detect" = "自动识别";
+"%@ (auto-detected)" = "%@（自动识别）";

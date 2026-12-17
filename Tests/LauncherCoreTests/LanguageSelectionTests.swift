@@ -106,3 +106,21 @@ import Testing
     #"{"input":"안녕하세요","kc":{"word":[{"trs":[{"tr":[{"l":{"i":["1.【常用句】你好。单词原型为 안녕하다."]}}]}]}]}}"#
   #expect(try Translator.decodeYoudao(Data(json.utf8), query: query) == "你好")
 }
+
+@MainActor @Test func manualSourcePersistsUntilAutomaticDetectionIsRestored() {
+  _ = NSApplication.shared
+  let launcher = Launcher()
+  let field = launcher.field
+  func edit(_ text: String) {
+    field.stringValue = text
+    launcher.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+  }
+  edit("/tr こんにちは")
+  #expect(launcher.translationQuery.source == .japanese)
+  launcher.chooseLanguage(.french, for: .original)
+  edit("오늘 날씨가 좋습니다.")
+  #expect(launcher.translationQuery.source == .french)
+  launcher.chooseLanguage(nil, for: .original)
+  #expect(launcher.translationQuery.source == .korean)
+  #expect(launcher.translation == .ready)
+}

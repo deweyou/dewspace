@@ -30,11 +30,16 @@ struct TranslationView: View {
     let source = part == .original
     let selected = source ? sourceOverride : targetOverride
     let current = source ? query.source : query.target
+    let automatic = language.text(source ? "Auto-detect" : "Automatic")
+    let name = current.name(in: language)
+    let title = source && selected == nil
+      ? (query.text.isEmpty ? automatic : String(format: language.text("%@ (auto-detected)"), name))
+      : name
     return Menu {
       Button {
         choose(nil, part)
       } label: {
-        Text(language.text("Automatic"))
+        Text(automatic)
         if selected == nil { Image(systemName: "checkmark") }
       }
       Divider()
@@ -47,7 +52,7 @@ struct TranslationView: View {
         }
       }
     } label: {
-      Text(verbatim: current.name(in: language)).lineLimit(1)
+      Text(verbatim: title).lineLimit(1)
     }
     .menuStyle(.borderlessButton)
     .fixedSize()

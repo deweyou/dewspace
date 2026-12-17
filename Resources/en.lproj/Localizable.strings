@@ -63,3 +63,5 @@
 "Copy original" = "Copy original";
 "Source text" = "Source text";
 "Press Return to translate" = "Press Return to translate";
+"Auto-detect" = "Auto-detect";
+"%@ (auto-detected)" = "%@ (auto-detected)";
