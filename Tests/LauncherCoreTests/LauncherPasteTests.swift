@@ -51,3 +51,37 @@ import Testing
   #expect(launcher.translationQuery.text == longLine)
   #expect(launcher.translation == .ready)
 }
+
+@MainActor @Test(arguments: ["/tr hello", "/translate hello"])
+func inlineTranslationSubmitsOnceOnReturn(_ command: String) async throws {
+  _ = NSApplication.shared
+  let board = NSPasteboard.withUniqueName()
+  defer { board.releaseGlobally() }
+  for paste in [false, true] {
+    var requests: [String] = []
+    let launcher = Launcher(pasteboard: board) { query in
+      requests.append(query.text)
+      return .translated("你好", provider: "Google")
+    }
+    launcher.field.selectText(nil)
+    let editor = try #require(launcher.field.currentEditor() as? NSTextView)
+    if paste {
+      board.clearContents()
+      board.setString(command, forType: .string)
+      #expect(editor.readSelection(from: board))
+    } else {
+      for character in command {
+        editor.insertText(String(character), replacementRange: editor.selectedRange())
+      }
+    }
+    #expect(editor.string == "hello")
+    #expect(launcher.translation == .ready)
+    #expect(requests.isEmpty)
+    editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+    for _ in 0..<50 where launcher.translation == .loading {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(requests == ["hello"])
+    #expect(launcher.translation.output == "你好")
+  }
+}
