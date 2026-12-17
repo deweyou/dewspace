@@ -2,7 +2,7 @@ import Foundation
 import Network
 
 enum QuerySuggestion: Equatable {
-  case open(URL)
+  case open(URL, query: String)
   case translate(String)
   case search(String, SearchEngine)
 
@@ -16,7 +16,7 @@ enum QuerySuggestion: Equatable {
   static func matches(_ query: String, engine: SearchEngine = .google) -> [Self] {
     let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty, !text.hasPrefix("/") else { return [] }
-    if let url = webURL(text) { return [.open(url)] }
+    if let url = webURL(text) { return [.open(url, query: text)] }
     var actions: [Self] = []
     if text.contains(where: \.isLetter) { actions.append(.translate(text)) }
     actions.append(.search(text, engine))
@@ -70,12 +70,29 @@ enum QuerySuggestion: Equatable {
     }
   }
 
-  func title(in language: AppLanguage) -> String {
+  struct Title {
+    let prefix: String
+    let query: String
+    let suffix: String
+
+    var full: String { prefix + query + suffix }
+
+    init(_ template: String, query: String) {
+      let parts = template.components(separatedBy: "{query}")
+      prefix = parts[0]
+      self.query = query
+      suffix = parts.dropFirst().first ?? ""
+    }
+  }
+
+  func title(in language: AppLanguage) -> Title {
     switch self {
-    case .open(let url): String(format: language.text("Open %@ in browser"), url.absoluteString)
-    case .translate(let text): String(format: language.text("Translate “%@”"), text)
+    case .open(_, let text):
+      Title(language.text("Open “{query}” in browser"), query: text)
+    case .translate(let text):
+      Title(language.text("Translate “{query}”"), query: text)
     case .search(let text, let engine):
-      String(format: language.text("Search %@ for “%@”"), engine.rawValue, text)
+      Title(String(format: language.text("Search %@ for “{query}”"), engine.rawValue), query: text)
     }
   }
 }

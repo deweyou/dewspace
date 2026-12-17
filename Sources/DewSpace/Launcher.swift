@@ -47,7 +47,7 @@ private enum LauncherMatch: Identifiable {
 
   func help(in language: AppLanguage) -> String {
     switch self {
-    case .suggestion(let action): action.title(in: language)
+    case .suggestion(let action): action.title(in: language).full
     case .app(let app): app.url.path
     case .command(let command): command.title(in: language)
     }
@@ -101,8 +101,15 @@ private struct Matches: View {
           HStack(spacing: 6) {
             Image(systemName: action.symbol)
               .font(.system(size: 18)).frame(width: 34, height: 34)
-            Text(verbatim: action.title(in: language))
-              .font(.system(size: 16)).lineLimit(1).truncationMode(.middle)
+            let title = action.title(in: language)
+            HStack(spacing: 0) {
+              Text(verbatim: title.prefix).fixedSize()
+              Text(verbatim: title.query).truncationMode(.middle)
+              Text(verbatim: title.suffix).fixedSize()
+            }
+            .font(.system(size: 16)).lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: title.full))
           }
         case .app(let app):
           Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
@@ -851,7 +858,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
 
   private func execute(_ item: LauncherMatch) {
     switch item {
-    case .suggestion(.open(let url)): openWebPage(url)
+    case .suggestion(.open(let url, _)): openWebPage(url)
     case .suggestion(.search(let text, let engine)): openWebPage(engine.url(for: text))
     case .suggestion(.translate(let text)):
       setTranslationMode(true, input: text)

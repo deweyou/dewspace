@@ -5,7 +5,7 @@
 "Running" = "运行中";
 "Loading apps…" = "正在加载应用…";
 "Couldn’t load apps. Reopen the launcher." = "未能读取应用，请重新唤起";
-"Translate “%@”" = "翻译“%@”";
+"Translate “{query}”" = "翻译“{query}”";
 "No apps found" = "未找到应用";
 "Appearance" = "外观";
 "System" = "跟随系统";
@@ -100,6 +100,6 @@
 "System default" = "系统默认";
 "Search engine" = "搜索引擎";
 "Unavailable (using system default)" = "不可用（使用系统默认）";
-"Open %@ in browser" = "在浏览器中打开 %@";
-"Search %@ for “%@”" = "用 %@ 搜索“%@”";
+"Open “{query}” in browser" = "在浏览器中打开“{query}”";
+"Search %@ for “{query}”" = "用 %@ 搜索“{query}”";
 "Couldn’t open webpage." = "无法打开网页。";

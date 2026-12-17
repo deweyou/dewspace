@@ -5,7 +5,7 @@
 "Running" = "Running";
 "Loading apps…" = "Loading apps…";
 "Couldn’t load apps. Reopen the launcher." = "Couldn’t load apps. Reopen the launcher.";
-"Translate “%@”" = "Translate “%@”";
+"Translate “{query}”" = "Translate “{query}”";
 "No apps found" = "No apps found";
 "Appearance" = "Appearance";
 "System" = "System";
@@ -100,6 +100,6 @@
 "System default" = "System default";
 "Search engine" = "Search engine";
 "Unavailable (using system default)" = "Unavailable (using system default)";
-"Open %@ in browser" = "Open %@ in browser";
-"Search %@ for “%@”" = "Search %@ for “%@”";
+"Open “{query}” in browser" = "Open “{query}” in browser";
+"Search %@ for “{query}”" = "Search %@ for “{query}”";
 "Couldn’t open webpage." = "Couldn’t open webpage.";

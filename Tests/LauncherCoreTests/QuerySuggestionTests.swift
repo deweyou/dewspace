@@ -53,7 +53,7 @@ import Testing
     ("http://example.com", "http://example.com"),
   ] {
     let url = try #require(URL(string: expected))
-    #expect(QuerySuggestion.matches(input) == [.open(url)])
+    #expect(QuerySuggestion.matches(input) == [.open(url, query: input)])
   }
 }
 
@@ -83,5 +83,19 @@ import Testing
     #expect(components.scheme == "https")
     #expect(
       components.queryItems == [URLQueryItem(name: engine == .baidu ? "wd" : "q", value: query)])
+  }
+}
+
+@Test func recommendationTitlesKeepTheOriginalQuerySeparate() throws {
+  let address = try #require(QuerySuggestion.matches("github.com").first)
+  let title = address.title(in: .english)
+  #expect(title.query == "github.com")
+  #expect(title.full == "Open “github.com” in browser")
+  let query = String(repeating: "100% %@ {query} ", count: 60) + "end"
+  for action in QuerySuggestion.matches(query) {
+    let title = action.title(in: .english)
+    #expect(title.query == query)
+    #expect(title.prefix.hasSuffix("“"))
+    #expect(title.suffix == "”")
   }
 }
