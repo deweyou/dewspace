@@ -5,6 +5,7 @@ import SwiftUI
 
 @MainActor @Observable
 private final class SettingsState {
+  let access = AccessibilityStatus()
   let shortcut: GlobalShortcut
   let preferences: SearchPreferences
   let status: NSStatusItem
@@ -14,26 +15,36 @@ private final class SettingsState {
   var recording = false
   var current: Shortcut?
   var language = AppLanguage.system.resolved()
-  enum Failure {
-    case login
-    case shortcut(String)
+  var loginFailed = false
+  var shortcutIssue: ShortcutIssue?
+
+  func refreshShortcutIssue() {
+    shortcutIssue = current?.systemWarning ?? shortcut.startupFailure
   }
-  var failure: Failure?
-  var message: String? {
-    switch failure {
-    case .login: language.text("Couldn’t change the login setting.")
-    case .shortcut(let label):
-      String(format: language.text("%@ is unavailable. Choose another shortcut."), label)
-    case nil: nil
+
+  var apps: [Application] = []
+  var query = ""
+  var pane = SettingsPane.general {
+    didSet {
+      guard oldValue != pane else { return }
+      recording = false
+      loginFailed = false
+      if pane == .general { refreshShortcutIssue() }
+      onPaneChange?()
     }
   }
-  var apps: [Application] = []
-  var selected: URL?
-  var aliases = ""
+  var filter = ""
+  var onPaneChange: (() -> Void)?
 
-  var contentHeight: CGFloat {
-    let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 352 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
+  var matches: [SettingsPane] { SettingsPane.matching(filter, language: language) }
+
+  func filterPanes(_ text: String) {
+    filter = text
+    if !matches.contains(pane), let first = matches.first {
+      pane = first
+    } else {
+      onPaneChange?()
+    }
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -46,7 +57,7 @@ private final class SettingsState {
   func toggleLogin(_ enabled: Bool) {
     let service = SMAppService.mainApp
     defer { loginEnabled = service.status == .enabled }
-    failure = nil
+    loginFailed = false
     do {
       if enabled {
         if service.status != .requiresApproval { try service.register() }
@@ -55,7 +66,7 @@ private final class SettingsState {
         try service.unregister()
       }
     } catch {
-      failure = .login
+      loginFailed = true
       NSLog("Login item update failed: %@", error.localizedDescription)
     }
   }
@@ -70,113 +81,222 @@ private final class SettingsState {
     status.isVisible = menuVisible
   }
 
+  func record(_ event: NSEvent) {
+    if event.keyCode == 53 {
+      recording = false
+      refreshShortcutIssue()
+    } else if let candidate = Shortcut.recorded(event) {
+      saveShortcut(candidate)
+    } else {
+      NSSound.beep()
+    }
+  }
+
   func saveShortcut(_ candidate: Shortcut) {
     recording = false
-    failure = shortcut.register(candidate) ? nil : .shortcut(candidate.label)
+    shortcutIssue = shortcut.register(candidate)
     current = shortcut.current
     syncMenuIcon()
   }
-
-  func select(_ url: URL?) {
-    selected = url
-    let separator = language == .chinese ? "，" : ", "
-    aliases = apps.first { $0.id == url }.map {
-      preferences.aliases(for: $0).joined(separator: separator)
-    } ?? ""
-  }
-
-  func saveAliases(_ text: String) {
-    guard let app = apps.first(where: { $0.id == selected }) else { return }
-    aliases = text
-    preferences.setAliases(text, for: app)
-  }
 }
 
-private struct ShortcutKeys: View {
-  let shortcut: Shortcut
-  @Environment(\.colorScheme) private var scheme
+private struct ShortcutControls: View {
+  let state: SettingsState
   @State private var hovering = false
 
+  private var canReset: Bool {
+    if let current = state.current { return current != .standard }
+    return false
+  }
+
+  private var helpText: String {
+    if state.recording {
+      return state.language.text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
+    }
+    if let issue = state.shortcutIssue { return issue.message(in: state.language) }
+    return state.language.text(
+      state.current == nil ? "Shortcut unavailable. Choose another." : "Click to record a shortcut")
+  }
+
   var body: some View {
-    HStack(spacing: 4) {
-      ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
-        Text(verbatim: key)
-          .font(.system(size: key.count > 1 ? 12 : 14, weight: .medium))
-          .padding(.horizontal, 6)
-          .frame(minWidth: 27, minHeight: 27)
-          .background {
-            RoundedRectangle(cornerRadius: 6)
-              .fill(scheme == .dark ? Color.white.opacity(0.12) : .white)
-              .strokeBorder(hovering ? Color.accentColor : .primary.opacity(0.12), lineWidth: 0.75)
-              .shadow(color: .black.opacity(0.14), radius: 0.6, y: 1)
+    HStack(spacing: 6) {
+      if !state.recording, let issue = state.shortcutIssue {
+        Image(
+          systemName: issue.isWarning
+            ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill"
+        )
+        .font(.system(size: 11))
+        .foregroundStyle(issue.isWarning ? Color.orange : Color.red)
+        .frame(width: 18, height: 24)
+        .contentShape(Rectangle())
+        .help(Text(verbatim: helpText))
+        .accessibilityHidden(true)
+      }
+      recorder
+    }
+  }
+
+  private var recorder: some View {
+    let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+    return HStack(spacing: 0) {
+      Button {
+        state.refreshShortcutIssue()
+        state.recording.toggle()
+      } label: {
+        Group {
+          if let current = state.current, !state.recording {
+            Text(verbatim: current.displayLabel)
+              .font(.system(size: 14, weight: .medium))
+              .accessibilityLabel(Text(verbatim: current.label))
+          } else {
+            Text(state.recording ? "Press keys…" : "Record shortcut")
+              .foregroundStyle(Color.accentColor)
           }
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+      }
+      .help(Text(verbatim: helpText))
+      .accessibilityHint(Text(verbatim: helpText))
+      .onHover { hovering = $0 }
+      if state.recording || canReset {
+        Divider().frame(height: 16)
+        Button {
+          if state.recording {
+            state.recording = false
+          } else {
+            state.saveShortcut(.standard)
+          }
+        } label: {
+          Image(systemName: state.recording ? "xmark" : "arrow.counterclockwise")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 30, height: 30)
+            .contentShape(Rectangle())
+        }
+        .help(state.recording ? "Cancel" : "Restore default shortcut")
+        .accessibilityLabel(state.recording ? "Cancel" : "Restore default shortcut")
       }
     }
-    .contentShape(Rectangle())
-    .onHover { hovering = $0 }
-    .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: shortcut.label))
-  }
-
-  private var keys: [String] {
-    let modifiers = shortcut.label.prefix { "⌃⌥⇧⌘".contains($0) }
-    return modifiers.map(String.init) + [String(shortcut.label.dropFirst(modifiers.count))]
-  }
-}
-
-struct SettingsRowIcon: View {
-  let symbol: String
-
-  var body: some View {
-    Image(systemName: symbol)
-      .font(.system(size: 15, weight: .medium))
-      .foregroundStyle(.secondary)
-      .frame(width: 24, height: 24)
-      .accessibilityHidden(true)
+    .buttonStyle(.plain)
+    .frame(width: 156, height: 30)
+    .background(Color(nsColor: .textBackgroundColor), in: shape)
+    .overlay {
+      shape.strokeBorder(
+        state.recording ? Color.accentColor : Color.primary.opacity(hovering ? 0.32 : 0.16),
+        lineWidth: state.recording ? 2 : 1
+      )
+      .allowsHitTesting(false)
+    }
+    .fixedSize()
   }
 }
 
 private struct SettingsForm: View {
-  let state: SettingsState
+  @Bindable var state: SettingsState
   @Bindable var display: DisplayPreferences
-  let resize: () -> Void
+  let showWelcome: () -> Void
 
-  private func rowLabel(_ title: LocalizedStringKey, symbol: String) -> some View {
-    HStack(spacing: 10) {
-      SettingsRowIcon(symbol: symbol)
-      Text(title)
+  var body: some View {
+    HStack(spacing: 0) {
+      sidebar
+        .frame(width: 205)
+        .background(.regularMaterial)
+      Divider()
+      VStack(alignment: .leading, spacing: 0) {
+        if state.matches.isEmpty {
+          ContentUnavailableView.search(text: state.filter)
+        } else {
+          Text(verbatim: state.language.text(state.pane.label))
+            .font(.title2.weight(.semibold))
+            .padding(.horizontal, 20)
+            .frame(height: 52)
+          detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .background(Color(nsColor: .windowBackgroundColor))
+    }
+    .ignoresSafeArea()
+    .environment(\.locale, Locale(identifier: state.language.rawValue))
+  }
+
+  private var sidebar: some View {
+    let matches = state.matches
+    let selection = Binding<SettingsPane?>(
+      get: { matches.contains(state.pane) ? state.pane : nil },
+      set: { if let pane = $0 { state.pane = pane } })
+    return VStack(spacing: 6) {
+      SettingsSearchField(
+        prompt: "Search settings",
+        query: Binding(get: { state.filter }, set: { state.filterPanes($0) })
+      )
+      .padding(.horizontal, 12)
+      .padding(.top, 42)
+      List(selection: selection) {
+        ForEach(SettingsPane.Group.allCases, id: \.self) { group in
+          let panes = matches.filter { $0.group == group }
+          if !panes.isEmpty {
+            Section {
+              ForEach(panes, id: \.self) { pane in
+                Label {
+                  Text(verbatim: state.language.text(pane.label))
+                } icon: {
+                  Image(systemName: pane.symbol).frame(width: 20)
+                }
+                .frame(height: 27)
+                .tag(pane)
+              }
+            } header: {
+              if group == .features { Text("Features") }
+            }
+          }
+        }
+      }
+      .listStyle(.sidebar)
+      .scrollContentBackground(.hidden)
     }
   }
 
-  var body: some View {
+  private var detail: some View {
+    Group {
+      switch state.pane {
+      case .general: general
+      case .permissions:
+        Form {
+          Section {
+            LabeledContent("Use selected text on shortcut") {
+              AccessibilityAccess(status: state.access)
+            }
+          }
+        }
+      case .about:
+        AboutSettings(language: state.language, showWelcome: showWelcome)
+          .frame(maxWidth: .infinity)
+      case .applications:
+        SearchSettings(
+          apps: state.apps, preferences: state.preferences, language: state.language,
+          query: $state.query)
+      case .commands:
+        SlashCommandEditor(language: state.language)
+      case .webSearch:
+        Form { BrowserSettings() }
+      case .translation:
+        TranslationSettings(language: state.language)
+      }
+    }
+    .formStyle(.grouped)
+    .scrollContentBackground(.hidden)
+    .toggleStyle(.switch)
+    .scrollBounceBehavior(.basedOnSize)
+  }
+
+  private var general: some View {
     Form {
       Section {
         LabeledContent {
-          if let current = state.current, current != .standard, !state.recording {
-            Button {
-              state.saveShortcut(.standard)
-            } label: {
-              Image(systemName: "arrow.counterclockwise")
-            }
-            .buttonStyle(.borderless)
-            .help("Restore default shortcut")
-            .accessibilityLabel("Restore default shortcut")
-          }
-          Button {
-            state.failure = nil
-            state.recording.toggle()
-          } label: {
-            if let current = state.current, !state.recording {
-              ShortcutKeys(shortcut: current)
-            } else {
-              Text(state.recording ? "Press keys…" : "Record shortcut")
-                .foregroundStyle(Color.accentColor)
-                .padding(.horizontal, 8)
-                .frame(height: 28)
-            }
-          }
-          .buttonStyle(.plain)
-          .help("Click to record a shortcut")
+          ShortcutControls(state: state)
         } label: {
           HStack(spacing: 10) {
             DewSpaceMark(size: 24, active: true, presentation: state.presentation)
@@ -186,28 +306,20 @@ private struct SettingsForm: View {
           }
         }
         .padding(.horizontal, 8)
-      } footer: {
-        if state.recording {
-          Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
-        } else if let message = state.message {
-          Text(message).foregroundStyle(.red)
-        } else if state.current == nil {
-          Text("Shortcut unavailable. Choose another.").foregroundStyle(.red)
-        } else if !state.menuVisible {
-          Text("Press ⌘, in the launcher to open Settings.")
-        }
-      }
-
-      Section {
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
-          rowLabel("Launch at login", symbol: "power")
+          Text("Launch at login")
         }
         .padding(.horizontal, 8)
         Toggle(isOn: Binding(get: { state.menuVisible }, set: { state.setMenuVisible($0) })) {
-          rowLabel("Show menu bar icon", symbol: "menubar.rectangle")
+          Text("Show menu bar icon")
         }
         .disabled(state.current == nil)
+        .help("Type / in the launcher and choose Open Settings.")
         .padding(.horizontal, 8)
+      } footer: {
+        if state.loginFailed {
+          Text("Couldn’t change the login setting.").foregroundStyle(.red)
+        }
       }
       Section {
         Picker(selection: $display.language) {
@@ -215,7 +327,7 @@ private struct SettingsForm: View {
           Text(verbatim: "简体中文").tag(AppLanguage.chinese)
           Text(verbatim: "English").tag(AppLanguage.english)
         } label: {
-          rowLabel("Language", symbol: "globe")
+          Text("Interface language")
         }
         .padding(.horizontal, 8)
         Picker(selection: $display.theme) {
@@ -223,42 +335,11 @@ private struct SettingsForm: View {
           Text("Light").tag(AppTheme.light)
           Text("Dark").tag(AppTheme.dark)
         } label: {
-          rowLabel("Appearance", symbol: "circle.lefthalf.filled")
+          Text("Appearance")
         }
         .padding(.horizontal, 8)
       }
-
-      if state.selected != nil {
-        Section {
-          Picker(selection: Binding(get: { state.selected }, set: { state.select($0) })) {
-            ForEach(state.apps) { app in
-              Text(app.name).tag(Optional(app.id)).help(app.url.path)
-            }
-          } label: {
-            rowLabel("App", symbol: "app")
-          }
-          .padding(.horizontal, 8)
-          TextField(
-            text: Binding(get: { state.aliases }, set: { state.saveAliases($0) }),
-            prompt: Text("Separate aliases with commas")
-          ) {
-            rowLabel("Search aliases", symbol: "tag")
-          }
-          .padding(.horizontal, 8)
-        }
-      }
-      Section {
-        VersionFooter(language: state.language)
-          .padding(.horizontal, 8)
-      }
     }
-    .formStyle(.grouped)
-    .scrollContentBackground(.hidden)
-    .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
-    .environment(\.locale, Locale(identifier: state.language.rawValue))
-    .onChange(of: state.contentHeight) { resize() }
-    .toggleStyle(.switch)
-    .scrollBounceBehavior(.basedOnSize)
   }
 }
 
@@ -275,6 +356,7 @@ final class Settings: NSWindow {
 
   private let display: DisplayPreferences
   private let state: SettingsState
+  var selectedPane: SettingsPane { state.pane }
   var recording: Bool { state.recording }
 
   init(
@@ -283,55 +365,96 @@ final class Settings: NSWindow {
   ) {
     self.display = display
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
+    let initialSize = NSSize(width: 742, height: 478)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 432, height: state.contentHeight),
-      styleMask: [.titled, .closable], backing: .buffered, defer: false)
-    titlebarAppearsTransparent = true
-    titlebarSeparatorStyle = .none
-    refreshLanguage()
+      contentRect: NSRect(origin: .zero, size: initialSize),
+      styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered,
+      defer: false)
     isReleasedWhenClosed = false
-    let host = NSHostingView(
-      rootView: SettingsForm(state: state, display: display) { [weak self] in self?.resizeForm() })
+    contentMinSize = NSSize(width: 680, height: 418)
+    titleVisibility = .hidden
+    titlebarAppearsTransparent = true
+    let form = SettingsForm(state: state, display: display) { [weak self] in
+      self?.showOnboarding(.welcome)
+    }
+    let host = NSHostingController(rootView: form)
     host.sizingOptions = []
-    contentView = host
-    center()
+    contentViewController = host
+    setContentSize(initialSize)
+    state.onPaneChange = { [weak self] in
+      self?.refreshAccessVisibility()
+      self?.refreshTitle()
+    }
+    refreshLanguage()
+    collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .canJoinAllApplications]
+    observeVisibility(of: self)
     NotificationCenter.default.addObserver(
       self, selector: #selector(syncLogin),
       name: NSApplication.didBecomeActiveNotification, object: NSApp)
   }
 
+  @objc private func refreshAccessVisibility() {
+    let permissionsVisible =
+      state.pane == .permissions && !state.matches.isEmpty
+      && isVisible && occlusionState.contains(.visible)
+    let welcomeVisible = onboardingVisible && welcome?.occlusionState.contains(.visible) == true
+    state.access.setVisible(permissionsVisible || welcomeVisible)
+  }
+
+  private func observeVisibility(of window: NSWindow) {
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(refreshAccessVisibility),
+      name: NSWindow.didChangeOcclusionStateNotification, object: window)
+  }
+
   func refreshLanguage() {
     state.language = display.language.resolved()
-    title = String(format: state.language.text("%@ Settings"), AppBuild.name)
+    state.filterPanes(state.filter)
+  }
+
+  private func refreshTitle() {
+    title =
+      state.language.text(state.pane.label) + " · "
+      + String(format: state.language.text("%@ Settings"), AppBuild.name)
   }
 
   @objc private func syncLogin() {
+    refreshAccessVisibility()
+    if (isVisible || onboardingVisible) && state.shortcutIssue?.isWarning != false {
+      state.refreshShortcutIssue()
+    }
     state.loginEnabled = SMAppService.mainApp.status == .enabled
   }
 
   func updateApps(_ available: [Application]) {
-    guard let selected = state.selected else { return }
     state.apps = available.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    if !available.contains(where: { $0.id == selected }) { state.select(state.apps.first?.id) }
   }
 
-  private func resizeForm() {
-    guard contentView?.frame.height != state.contentHeight else { return }
-    let top = frame.maxY
-    setContentSize(NSSize(width: frame.width, height: state.contentHeight))
-    setFrameTopLeftPoint(NSPoint(x: frame.minX, y: top))
+  static func centeredOrigin(for size: NSSize, in area: NSRect) -> NSPoint {
+    NSPoint(
+      x: (area.midX - size.width / 2).rounded(),
+      y: min(area.midY - size.height / 2, area.maxY - size.height).rounded())
   }
 
-  func show(apps: [Application], selected: Application?) {
+  func show(apps: [Application], selected: Application?, on target: NSScreen?) {
+    dismissOnboarding()
+    if isVisible && !isOnActiveSpace { orderOut(nil) }
     let opening = !isVisible
+    state.filter = ""
     refreshLanguage()
-    state.selected = selected?.id
     updateApps(apps)
-    state.select(state.selected)
+    if let selected {
+      state.query = state.preferences.displayName(for: selected)
+      state.pane = .applications
+    } else if opening {
+      state.query = ""
+    }
     syncLogin()
     state.syncMenuIcon()
     finishRecording()
-    resizeForm()
+    if let target {
+      setFrameOrigin(Self.centeredOrigin(for: frame.size, in: target.visibleFrame))
+    }
     NSApp.activate()
     makeKeyAndOrderFront(nil)
     guard opening else { return }
@@ -341,9 +464,32 @@ final class Settings: NSWindow {
     state.presentation += 1
   }
 
+  private var welcome: WelcomeWindow?
+  var onboardingVisible: Bool { welcome?.isVisible == true }
+  var onGetStarted: (() -> Void)?
+
+  func showOnboarding(_ page: Onboarding) {
+    if isVisible { orderOut(nil) }
+    finishRecording()
+    state.current = state.shortcut.current
+    refreshLanguage()
+    let welcome = welcome ?? WelcomeWindow(state: state)
+    if self.welcome == nil {
+      self.welcome = welcome
+      observeVisibility(of: welcome)
+    }
+    welcome.present(page) { [weak self] in self?.onGetStarted?() }
+    Onboarding.markPresented()
+  }
+
+  func dismissOnboarding() {
+    if onboardingVisible { welcome?.close() }
+  }
+
   func finishRecording() {
     state.recording = false
-    state.failure = nil
+    state.loginFailed = false
+    state.refreshShortcutIssue()
   }
 
   override func resignKey() {
@@ -352,7 +498,12 @@ final class Settings: NSWindow {
   }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if !recording, let editor = firstResponder as? NSTextView,
+    if !recording && Self.handleEditingShortcut(event, in: self) { return true }
+    return super.performKeyEquivalent(with: event)
+  }
+
+  static func handleEditingShortcut(_ event: NSEvent, in window: NSWindow) -> Bool {
+    if let editor = window.firstResponder as? NSTextView,
       event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
     {
       switch event.charactersIgnoringModifiers {
@@ -371,7 +522,7 @@ final class Settings: NSWindow {
       default: break
       }
     }
-    return super.performKeyEquivalent(with: event)
+    return false
   }
 
   override func sendEvent(_ event: NSEvent) {
@@ -380,17 +531,105 @@ final class Settings: NSWindow {
       return
     }
     if recording {
-      if event.keyCode == 53 {
-        finishRecording()
-      } else if let candidate = Shortcut.recorded(event) {
-        state.saveShortcut(candidate)
-      } else {
-        NSSound.beep()
-      }
+      state.record(event)
     } else if event.modifierFlags.contains(.command), event.charactersIgnoringModifiers == "w" {
       performClose(nil)
     } else {
       super.sendEvent(event)
     }
+  }
+}
+
+private final class WelcomeWindow: NSWindow {
+  private let state: SettingsState
+
+  init(state: SettingsState) {
+    self.state = state
+    super.init(
+      contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView],
+      backing: .buffered, defer: false)
+    titlebarAppearsTransparent = true
+    titleVisibility = .hidden
+    isMovableByWindowBackground = true
+    isReleasedWhenClosed = false
+    collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+  }
+
+  func present(_ page: Onboarding, start: @escaping () -> Void) {
+    title = state.language.text("Setup Guide")
+    let view = WelcomeView(page: page, state: state) { [weak self] in
+      self?.close()
+      start()
+    }
+    .environment(\.locale, Locale(identifier: state.language.rawValue))
+    let host = NSHostingView(rootView: view)
+    contentView = host
+    setContentSize(host.fittingSize)
+    center()
+    NSApp.activate()
+    makeKeyAndOrderFront(nil)
+  }
+
+  override func resignKey() {
+    state.recording = false
+    super.resignKey()
+  }
+
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .keyDown && state.recording {
+      state.record(event)
+    } else if event.type == .keyDown && event.modifierFlags.contains(.command)
+      && event.charactersIgnoringModifiers == "w"
+    {
+      performClose(nil)
+    } else {
+      super.sendEvent(event)
+    }
+  }
+}
+
+private struct WelcomeView: View {
+  let page: Onboarding
+  let state: SettingsState
+  let start: () -> Void
+
+  var body: some View {
+    VStack(spacing: 22) {
+      VStack(spacing: 8) {
+        DewSpaceMark(size: 64, active: true)
+          .frame(width: 64, height: 64)
+        Text(page == .welcome ? "Welcome to DewSpace" : "New permissions")
+          .font(.system(size: 25, weight: .semibold))
+      }
+      VStack(alignment: .leading, spacing: 15) {
+        if page == .welcome {
+          HStack {
+            Label("Launcher shortcut", systemImage: "keyboard").fontWeight(.medium)
+            Spacer()
+            ShortcutControls(state: state)
+          }
+          Divider()
+        }
+        if page.includes(.accessibility) {
+          HStack {
+            Label("Selected text", systemImage: "text.cursor").fontWeight(.medium)
+            Spacer()
+            AccessibilityAccess(status: state.access)
+          }
+        }
+      }
+      .padding(18)
+      .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 15))
+      Button(action: start) {
+        Text("Get Started").frame(minWidth: 150)
+      }
+      .keyboardShortcut(.defaultAction)
+      .buttonStyle(.borderedProminent)
+      .controlSize(.large)
+      .disabled(state.recording)
+    }
+    .padding(.horizontal, 28).padding(.vertical, 30)
+    .frame(width: 500)
+    .fixedSize(horizontal: false, vertical: true)
   }
 }

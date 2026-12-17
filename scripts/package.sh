@@ -22,6 +22,8 @@ info="$contents/Info.plist"
 mkdir -p "$contents/MacOS" "$resources" "$contents/Frameworks"
 cp "$bin/DewSpace" "$contents/MacOS/"
 cp -R Resources/*.lproj "$resources/"
+cp .build/checkouts/Alamofire/LICENSE "$resources/Alamofire-LICENSE.txt"
+ditto "$bin/Alamofire_Alamofire.bundle" "$resources/Alamofire_Alamofire.bundle"
 cp Info.plist "$info"
 if [[ $1 == dev ]]; then
   plutil -replace CFBundleIdentifier -string dev.deweyou.dewspace.dev "$info"

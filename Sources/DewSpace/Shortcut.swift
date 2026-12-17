@@ -6,9 +6,16 @@ struct Shortcut: Codable, Equatable {
   let modifiers: UInt32
   let label: String
 
-  static let standard = AppBuild.isDev
+  static let standard =
+    AppBuild.isDev
     ? Shortcut(key: UInt32(kVK_Space), modifiers: UInt32(controlKey | shiftKey), label: "⌃⇧Space")
     : Shortcut(key: UInt32(kVK_Space), modifiers: UInt32(cmdKey | shiftKey), label: "⇧⌘Space")
+
+  var displayLabel: String {
+    let modifiers = label.prefix { "⌃⌥⇧⌘".contains($0) }
+    return (modifiers.map(String.init) + [String(label.dropFirst(modifiers.count))])
+      .joined(separator: " ")
+  }
 
   static func recorded(_ event: NSEvent) -> Shortcut? {
     let flags = event.modifierFlags
@@ -30,11 +37,66 @@ struct Shortcut: Codable, Equatable {
   }
 }
 
+enum ShortcutIssue: Equatable {
+  case occupied(String)
+  case unavailable(String)
+  case system(String)
+
+  var isWarning: Bool {
+    if case .system = self { return true }
+    return false
+  }
+
+  func message(in language: AppLanguage) -> String {
+    switch self {
+    case .occupied(let label):
+      String(format: language.text("%@ is already in use. Choose another shortcut."), label)
+    case .unavailable(let label):
+      String(format: language.text("%@ is unavailable. Choose another shortcut."), label)
+    case .system(let label):
+      String(
+        format: language.text(
+          "%@ may conflict with a macOS shortcut. You can keep it or choose another."), label)
+    }
+  }
+}
+
+extension Shortcut {
+  func matchesEnabledSystemShortcut(in entries: [[String: Any]]) -> Bool {
+    entries.contains { row in
+      row[kHISymbolicHotKeyEnabled] as? Bool == true
+        && row[kHISymbolicHotKeyCode] as? UInt32 == key
+        && row[kHISymbolicHotKeyModifiers] as? UInt32 == modifiers
+    }
+  }
+
+  @MainActor var systemWarning: ShortcutIssue? {
+    var list: Unmanaged<CFArray>?
+    guard CopySymbolicHotKeys(&list) == noErr,
+      let entries = list?.takeRetainedValue() as? [[String: Any]],
+      matchesEnabledSystemShortcut(in: entries)
+    else { return nil }
+    return .system(label)
+  }
+
+  @MainActor fileprivate var usedByOtherBuild: Bool {
+    let builds = ["dev.deweyou.dewspace", "dev.deweyou.dewspace.dev"]
+    guard let ownID = Bundle.main.bundleIdentifier, builds.contains(ownID),
+      let otherID = builds.first(where: { $0 != ownID }),
+      !NSRunningApplication.runningApplications(withBundleIdentifier: otherID).isEmpty,
+      let data = UserDefaults.standard.persistentDomain(forName: otherID)?["shortcut"] as? Data,
+      let saved = try? JSONDecoder().decode(Shortcut.self, from: data)
+    else { return false }
+    return saved.key == key && saved.modifiers == modifiers
+  }
+}
+
 @MainActor final class GlobalShortcut {
   private var registration: EventHotKeyRef?
   private var handler: EventHandlerRef?
   private var serial: UInt32 = 0
   private(set) var current: Shortcut?
+  private(set) var startupFailure: ShortcutIssue?
   private let onPress: () -> Void
 
   init(onPress: @escaping () -> Void) {
@@ -65,24 +127,42 @@ struct Shortcut: Codable, Equatable {
     let saved = UserDefaults.standard.data(forKey: "shortcut").flatMap {
       try? JSONDecoder().decode(Shortcut.self, from: $0)
     }
-    return register(saved ?? .standard)
+    let issue = register(saved ?? .standard)
+    startupFailure = current == nil ? issue : nil
+    return current != nil
   }
 
-  func register(_ shortcut: Shortcut) -> Bool {
-    guard handler != nil else { return false }
-    if current == shortcut { return true }
+  // Non-exclusive registration succeeds even if another app owns an exclusive hotkey.
+  // Probe briefly, then keep normal registration so we don't suppress other apps.
+  private func checkAvailability(_ shortcut: Shortcut) -> ShortcutIssue? {
+    if shortcut.usedByOtherBuild { return .occupied(shortcut.label) }
+    var probe: EventHotKeyRef?
+    let status = RegisterEventHotKey(
+      shortcut.key, shortcut.modifiers, EventHotKeyID(signature: 0x4453_5052, id: 1),
+      GetApplicationEventTarget(), UInt32(kEventHotKeyExclusive), &probe)
+    if let probe { UnregisterEventHotKey(probe) }
+    return status == eventHotKeyExistsErr ? .occupied(shortcut.label) : nil
+  }
+
+  func register(_ shortcut: Shortcut) -> ShortcutIssue? {
+    guard handler != nil else { return .unavailable(shortcut.label) }
+    if current == shortcut { return shortcut.systemWarning }
+    if let conflict = checkAvailability(shortcut) { return conflict }
     var next: EventHotKeyRef?
     let id = EventHotKeyID(signature: 0x4457_5350, id: serial &+ 1)
-    guard
-      RegisterEventHotKey(
-        shortcut.key, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &next) == noErr
-    else { return false }
+    let status = RegisterEventHotKey(
+      shortcut.key, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &next)
+    guard status == noErr else {
+      return status == eventHotKeyExistsErr
+        ? .occupied(shortcut.label) : .unavailable(shortcut.label)
+    }
+    startupFailure = nil
     if let registration { UnregisterEventHotKey(registration) }
     registration = next
     serial = id.id
     current = shortcut
     UserDefaults.standard.set(try? JSONEncoder().encode(shortcut), forKey: "shortcut")
-    return true
+    return shortcut.systemWarning
   }
 
   isolated deinit {
