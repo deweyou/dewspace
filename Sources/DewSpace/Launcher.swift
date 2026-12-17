@@ -133,6 +133,30 @@ private struct Matches: View {
   }
 }
 
+private final class LauncherFieldEditor: NSTextView {
+  override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+    guard let text = pasteboard.string(forType: .string), text.contains(where: \.isNewline) else {
+      return super.readSelection(from: pasteboard, type: type)
+    }
+    let line = text.split(whereSeparator: \.isNewline)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty }
+      .joined(separator: " ")
+    if !line.isEmpty { insertText(line, replacementRange: selectedRange()) }
+    return true
+  }
+}
+
+private final class LauncherFieldCell: NSTextFieldCell {
+  private lazy var editor: LauncherFieldEditor = {
+    let editor = LauncherFieldEditor()
+    editor.isFieldEditor = true
+    return editor
+  }()
+
+  override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
+}
+
 final class Launcher: NSPanel, NSTextFieldDelegate {
   override var canBecomeKey: Bool { true }
   var showSettings: (() -> Void)?
@@ -269,12 +293,16 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
     mark.frame = NSRect(x: 27, y: 0, width: 24, height: header)
     mark.autoresizingMask = [.minYMargin]
     canvas.addSubview(mark)
+    field.cell = LauncherFieldCell(textCell: "")
+    field.isEditable = true
     field.isBordered = false
     field.drawsBackground = false
     field.focusRingType = .none
     field.font = .systemFont(ofSize: 22)
     field.placeholderString = language.text("Search")
     field.usesSingleLineMode = true
+    field.lineBreakMode = .byClipping
+    field.cell?.isScrollable = true
     field.isAutomaticTextCompletionEnabled = false
     field.delegate = self
     let fieldHeight = field.intrinsicContentSize.height
