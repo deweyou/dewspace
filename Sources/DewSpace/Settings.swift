@@ -28,12 +28,18 @@ private final class SettingsState {
     }
   }
   var apps: [Application] = []
-  var selected: URL?
-  var aliases = ""
+  var query = ""
+  var pane = SettingsPane.general
 
   var contentHeight: CGFloat {
-    let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 586 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
+    switch pane {
+    case .general:
+      let hasHint = recording || failure != nil || current == nil || !menuVisible
+      return hasHint ? 358 : 314
+    case .search: return 444
+    case .commands: return 266
+    case .translation: return 270
+    }
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -76,19 +82,39 @@ private final class SettingsState {
     current = shortcut.current
     syncMenuIcon()
   }
+}
 
-  func select(_ url: URL?) {
-    selected = url
-    let separator = language == .chinese ? "，" : ", "
-    aliases = apps.first { $0.id == url }.map {
-      preferences.aliases(for: $0).joined(separator: separator)
-    } ?? ""
+private enum SettingsPane: Int, CaseIterable {
+  case general, search, commands, translation
+
+  var label: String {
+    switch self {
+    case .general: "General"
+    case .search: "Search"
+    case .commands: "Commands"
+    case .translation: "Translation"
+    }
   }
 
-  func saveAliases(_ text: String) {
-    guard let app = apps.first(where: { $0.id == selected }) else { return }
-    aliases = text
-    preferences.setAliases(text, for: app)
+  var symbol: String {
+    switch self {
+    case .general: "gearshape"
+    case .search: "magnifyingglass"
+    case .commands: "command"
+    case .translation: "translate"
+    }
+  }
+}
+
+private final class SettingsTabs: NSTabViewController {
+  var onSelect: ((SettingsPane) -> Void)?
+
+  override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
+    super.tabView(tabView, didSelect: tabViewItem)
+    guard let tabViewItem,
+      let pane = SettingsPane(rawValue: tabView.indexOfTabViewItem(tabViewItem))
+    else { return }
+    onSelect?(pane)
   }
 }
 
@@ -124,32 +150,33 @@ private struct ShortcutKeys: View {
   }
 }
 
-struct SettingsRowIcon: View {
-  let symbol: String
-
-  var body: some View {
-    Image(systemName: symbol)
-      .font(.system(size: 15, weight: .medium))
-      .foregroundStyle(.secondary)
-      .frame(width: 24, height: 24)
-      .accessibilityHidden(true)
-  }
-}
-
 private struct SettingsForm: View {
-  let state: SettingsState
-  @State private var editingCommands = false
+  let pane: SettingsPane
+  @Bindable var state: SettingsState
   @Bindable var display: DisplayPreferences
   let resize: () -> Void
 
-  private func rowLabel(_ title: LocalizedStringKey, symbol: String) -> some View {
-    HStack(spacing: 10) {
-      SettingsRowIcon(symbol: symbol)
-      Text(title)
+  var body: some View {
+    Group {
+      switch pane {
+      case .general: general
+      case .search:
+        SearchSettings(apps: state.apps, preferences: state.preferences, query: $state.query)
+      case .commands:
+        SlashCommandEditor(language: state.language)
+      case .translation:
+        TranslationSettings(language: state.language)
+      }
     }
+    .formStyle(.grouped)
+    .scrollContentBackground(.hidden)
+    .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
+    .environment(\.locale, Locale(identifier: state.language.rawValue))
+    .toggleStyle(.switch)
+    .scrollBounceBehavior(.basedOnSize)
   }
 
-  var body: some View {
+  private var general: some View {
     Form {
       Section {
         LabeledContent {
@@ -187,6 +214,15 @@ private struct SettingsForm: View {
           }
         }
         .padding(.horizontal, 8)
+        Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
+          Text("Launch at login")
+        }
+        .padding(.horizontal, 8)
+        Toggle(isOn: Binding(get: { state.menuVisible }, set: { state.setMenuVisible($0) })) {
+          Text("Show menu bar icon")
+        }
+        .disabled(state.current == nil)
+        .padding(.horizontal, 8)
       } footer: {
         if state.recording {
           Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
@@ -198,25 +234,13 @@ private struct SettingsForm: View {
           Text("Type / in the launcher and choose Open Settings.")
         }
       }
-
-      Section {
-        Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
-          rowLabel("Launch at login", symbol: "power")
-        }
-        .padding(.horizontal, 8)
-        Toggle(isOn: Binding(get: { state.menuVisible }, set: { state.setMenuVisible($0) })) {
-          rowLabel("Show menu bar icon", symbol: "menubar.rectangle")
-        }
-        .disabled(state.current == nil)
-        .padding(.horizontal, 8)
-      }
       Section {
         Picker(selection: $display.language) {
           Text("System").tag(AppLanguage.system)
           Text(verbatim: "简体中文").tag(AppLanguage.chinese)
           Text(verbatim: "English").tag(AppLanguage.english)
         } label: {
-          rowLabel("Language", symbol: "globe")
+          Text("Interface language")
         }
         .padding(.horizontal, 8)
         Picker(selection: $display.theme) {
@@ -224,53 +248,16 @@ private struct SettingsForm: View {
           Text("Light").tag(AppTheme.light)
           Text("Dark").tag(AppTheme.dark)
         } label: {
-          rowLabel("Appearance", symbol: "circle.lefthalf.filled")
+          Text("Appearance")
         }
         .padding(.horizontal, 8)
-        LabeledContent {
-          Button("Customize…") { editingCommands = true }
-        } label: {
-          rowLabel("Slash Commands", symbol: "terminal")
-        }
-        .padding(.horizontal, 8)
-      }
-
-      TranslationSettings(language: state.language)
-
-      if state.selected != nil {
-        Section {
-          Picker(selection: Binding(get: { state.selected }, set: { state.select($0) })) {
-            ForEach(state.apps) { app in
-              Text(app.name).tag(Optional(app.id)).help(app.url.path)
-            }
-          } label: {
-            rowLabel("App", symbol: "app")
-          }
-          .padding(.horizontal, 8)
-          TextField(
-            text: Binding(get: { state.aliases }, set: { state.saveAliases($0) }),
-            prompt: Text("Separate aliases with commas")
-          ) {
-            rowLabel("Search aliases", symbol: "tag")
-          }
-          .padding(.horizontal, 8)
-        }
       }
       Section {
         VersionFooter(language: state.language)
           .padding(.horizontal, 8)
       }
     }
-    .sheet(isPresented: $editingCommands) {
-      SlashCommandEditor(language: state.language, original: .load())
-    }
-    .formStyle(.grouped)
-    .scrollContentBackground(.hidden)
-    .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
-    .environment(\.locale, Locale(identifier: state.language.rawValue))
     .onChange(of: state.contentHeight) { resize() }
-    .toggleStyle(.switch)
-    .scrollBounceBehavior(.basedOnSize)
   }
 }
 
@@ -287,6 +274,8 @@ final class Settings: NSWindow {
 
   private let display: DisplayPreferences
   private let state: SettingsState
+  private let tabs = SettingsTabs()
+  private static let paneWidth: CGFloat = 520
   var recording: Bool { state.recording }
 
   init(
@@ -296,16 +285,35 @@ final class Settings: NSWindow {
     self.display = display
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: 432, height: state.contentHeight),
+      contentRect: NSRect(x: 0, y: 0, width: Self.paneWidth, height: state.contentHeight),
       styleMask: [.titled, .closable], backing: .buffered, defer: false)
-    titlebarAppearsTransparent = true
-    titlebarSeparatorStyle = .none
-    refreshLanguage()
     isReleasedWhenClosed = false
-    let host = NSHostingView(
-      rootView: SettingsForm(state: state, display: display) { [weak self] in self?.resizeForm() })
-    host.sizingOptions = []
-    contentView = host
+    tabs.tabStyle = .toolbar
+    tabs.transitionOptions = []
+    tabs.canPropagateSelectedChildViewControllerTitle = false
+    for pane in SettingsPane.allCases {
+      let form = SettingsForm(pane: pane, state: state, display: display) { [weak self] in
+        self?.resizeForm()
+      }
+      let host = NSHostingController(rootView: form)
+      host.sizingOptions = []
+      let item = NSTabViewItem(viewController: host)
+      item.label = state.language.text(pane.label)
+      item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: nil)
+      tabs.addTabViewItem(item)
+    }
+    contentViewController = tabs
+    toolbarStyle = .preference
+    toolbar?.allowsUserCustomization = false
+    resizeForm()
+    tabs.onSelect = { [weak self] pane in
+      guard let self else { return }
+      state.recording = false
+      state.pane = pane
+      refreshTitle()
+      resizeForm()
+    }
+    refreshLanguage()
     collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .canJoinAllApplications]
     NotificationCenter.default.addObserver(
       self, selector: #selector(syncLogin),
@@ -314,7 +322,20 @@ final class Settings: NSWindow {
 
   func refreshLanguage() {
     state.language = display.language.resolved()
-    title = String(format: state.language.text("%@ Settings"), AppBuild.name)
+    for pane in SettingsPane.allCases {
+      let label = state.language.text(pane.label)
+      tabs.tabViewItems[pane.rawValue].label = label
+      if let items = toolbar?.items, items.count == SettingsPane.allCases.count {
+        items[pane.rawValue].label = label
+      }
+    }
+    refreshTitle()
+  }
+
+  private func refreshTitle() {
+    title =
+      state.language.text(state.pane.label) + " · "
+      + String(format: state.language.text("%@ Settings"), AppBuild.name)
   }
 
   @objc private func syncLogin() {
@@ -322,16 +343,16 @@ final class Settings: NSWindow {
   }
 
   func updateApps(_ available: [Application]) {
-    guard let selected = state.selected else { return }
     state.apps = available.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-    if !available.contains(where: { $0.id == selected }) { state.select(state.apps.first?.id) }
   }
 
   private func resizeForm() {
-    guard contentView?.frame.height != state.contentHeight else { return }
-    let top = frame.maxY
-    setContentSize(NSSize(width: frame.width, height: state.contentHeight))
-    setFrameTopLeftPoint(NSPoint(x: frame.minX, y: top))
+    let size = NSSize(width: Self.paneWidth, height: state.contentHeight)
+    var next = frameRect(forContentRect: NSRect(origin: .zero, size: size))
+    guard next.size != frame.size else { return }
+    next.origin = NSPoint(x: frame.minX, y: frame.maxY - next.height)
+    if let screen { next = constrainFrameRect(next, to: screen) }
+    setFrame(next, display: true)
   }
 
   static func centeredOrigin(for size: NSSize, in area: NSRect) -> NSPoint {
@@ -344,9 +365,13 @@ final class Settings: NSWindow {
     if isVisible && !isOnActiveSpace { orderOut(nil) }
     let opening = !isVisible
     refreshLanguage()
-    state.selected = selected?.id
     updateApps(apps)
-    state.select(state.selected)
+    if let selected {
+      state.query = selected.name
+      tabs.selectedTabViewItemIndex = SettingsPane.search.rawValue
+    } else if opening {
+      state.query = ""
+    }
     syncLogin()
     state.syncMenuIcon()
     finishRecording()
@@ -374,12 +399,7 @@ final class Settings: NSWindow {
   }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if !recording && Self.handleEditingShortcut(event, in: self) { return true }
-    return super.performKeyEquivalent(with: event)
-  }
-
-  static func handleEditingShortcut(_ event: NSEvent, in window: NSWindow) -> Bool {
-    if let editor = window.firstResponder as? NSTextView,
+    if !recording, let editor = firstResponder as? NSTextView,
       event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
     {
       switch event.charactersIgnoringModifiers {
@@ -398,7 +418,7 @@ final class Settings: NSWindow {
       default: break
       }
     }
-    return false
+    return super.performKeyEquivalent(with: event)
   }
 
   override func sendEvent(_ event: NSEvent) {

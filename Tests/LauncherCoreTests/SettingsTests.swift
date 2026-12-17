@@ -1,4 +1,5 @@
 import Cocoa
+import LauncherCore
 import Testing
 
 @testable import DewSpace
@@ -65,4 +66,27 @@ import Testing
   let size = NSSize(width: 432, height: 718)
   let origin = Settings.centeredOrigin(for: size, in: small)
   #expect(origin.y + size.height == small.maxY)
+}
+
+@MainActor @Test func settingsPanesKeepToolbarInPlace() throws {
+  _ = NSApplication.shared
+  let status = NSStatusBar.system.statusItem(withLength: 0)
+  defer { NSStatusBar.system.removeStatusItem(status) }
+  let window = Settings(
+    shortcut: GlobalShortcut {}, preferences: SearchPreferences(), status: status,
+    display: DisplayPreferences())
+  let tabs = try #require(window.contentViewController as? NSTabViewController)
+  #expect(tabs.tabViewItems.count == 4)
+  #expect(tabs.tabStyle == .toolbar)
+  window.center()
+  let top = window.frame.maxY
+  let width = window.frame.width
+  tabs.selectedTabViewItemIndex = 1
+  let searchHeight = window.frame.height
+  for index in [2, 3, 0] {
+    tabs.selectedTabViewItemIndex = index
+    #expect(window.frame.height < searchHeight)
+    #expect(window.frame.width == width)
+    #expect(abs(window.frame.maxY - top) <= 1)
+  }
 }

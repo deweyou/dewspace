@@ -15,35 +15,39 @@ struct TranslationSettings: View {
   @State private var preferences = TranslationPreferences.load()
 
   var body: some View {
-    Section("Translation") {
-      Picker(selection: Binding(get: { preferences.first }, set: { preferences.selectFirst($0) })) {
-        TranslationLanguageOptions(language: language)
-      } label: {
-        label("First language", symbol: "1.circle")
+    Form {
+      Section {
+        Picker(
+          "First language",
+          selection: Binding(get: { preferences.first }, set: { preferences.selectFirst($0) })
+        ) {
+          TranslationLanguageOptions(language: language)
+        }
+        Picker(
+          "Second language",
+          selection: Binding(get: { preferences.second }, set: { preferences.selectSecond($0) })
+        ) {
+          TranslationLanguageOptions(language: language)
+        }
+      } header: {
+        Text("Preferred languages")
+      } footer: {
+        Text(
+          String(
+            format: language.text("Translate %1$@ into %2$@. Translate other languages into %1$@."),
+            preferences.first.name(in: language), preferences.second.name(in: language)))
       }
-      Picker(selection: Binding(get: { preferences.second }, set: { preferences.selectSecond($0) }))
-      {
-        TranslationLanguageOptions(language: language)
-      } label: {
-        label("Second language", symbol: "2.circle")
-      }
-      LabeledContent {
-        Link("Manage languages ↗", destination: TranslationSettings.manageURL)
-      } label: {
-        label("Apple Offline Translation", symbol: "translate")
+      Section {
+        LabeledContent("Apple Offline Translation") {
+          Link("Manage languages ↗", destination: TranslationSettings.manageURL)
+        }
+      } footer: {
+        Text("Download or remove offline languages in System Settings.")
       }
     }
-    .padding(.horizontal, 8)
     .onChange(of: preferences) { preferences.save() }
   }
 
   static let manageURL = URL(
     string: "x-apple.systempreferences:com.apple.Localization-Settings.extension?translation")!
-
-  private func label(_ title: LocalizedStringKey, symbol: String) -> some View {
-    HStack(spacing: 10) {
-      SettingsRowIcon(symbol: symbol)
-      Text(title)
-    }
-  }
 }

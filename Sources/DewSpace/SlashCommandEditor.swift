@@ -1,14 +1,15 @@
 import SwiftUI
 
 struct SlashCommandEditor: View {
-  @Environment(\.dismiss) private var dismiss
-  @State private var fields: [SlashCommand: String]
+  let language: AppLanguage
+  @State private var saved: SlashNames
   @State private var baseline: SlashNames
-  @State private var editingMonitor: Any?
-  private let language: AppLanguage
+  @State private var fields: [SlashCommand: String]
 
-  init(language: AppLanguage, original: SlashNames) {
+  init(language: AppLanguage) {
     self.language = language
+    let original = SlashNames.load()
+    _saved = State(initialValue: original)
     _baseline = State(initialValue: original)
     _fields = State(initialValue: original.fields)
   }
@@ -27,12 +28,13 @@ struct SlashCommandEditor: View {
   var body: some View {
     let result = Result { try baseline.editing(fields) }
     let validated = try? result.get()
-    VStack(alignment: .leading, spacing: 16) {
-      Text("Slash Commands").font(.headline)
-      Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
+    let changed = fields != saved.fields || baseline != saved
+    Form {
+      Section {
         ForEach(SlashCommand.allCases, id: \.self) { command in
-          GridRow {
+          HStack {
             Text(command.title(in: language))
+            Spacer()
             TextField(
               command.title(in: language),
               text: Binding(get: { fields[command] ?? "" }, set: { fields[command] = $0 })
@@ -40,45 +42,39 @@ struct SlashCommandEditor: View {
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .autocorrectionDisabled()
+            .frame(width: 265)
           }
         }
-      }
-      Group {
+      } header: {
+        Text("Slash Commands")
+      } footer: {
         if case .failure(let error) = result {
           Text(message(for: error)).foregroundStyle(.red)
         } else {
-          Text("Separate names with commas. The leading / is optional.").foregroundStyle(.secondary)
+          Text("Separate names with commas. Removed names stop working after you save.")
         }
       }
-      .font(.callout)
       HStack {
         Button("Restore Defaults") {
           baseline = SlashNames()
           fields = baseline.fields
         }
         Spacer()
-        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("Undo Changes") {
+          baseline = saved
+          fields = saved.fields
+        }
+        .disabled(!changed)
         Button("Save") {
           guard let validated else { return }
           validated.save()
-          dismiss()
+          saved = validated
+          baseline = validated
+          fields = validated.fields
         }
         .keyboardShortcut(.defaultAction)
-        .disabled(validated == nil)
+        .disabled(!changed || validated == nil)
       }
-    }
-    .padding(20)
-    .frame(width: 408)
-    // A sheet has its own window and bypasses Settings.performKeyEquivalent.
-    .onAppear {
-      editingMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-        guard let window = event.window, window.sheetParent is Settings else { return event }
-        return Settings.handleEditingShortcut(event, in: window) ? nil : event
-      }
-    }
-    .onDisappear {
-      if let editingMonitor { NSEvent.removeMonitor(editingMonitor) }
-      editingMonitor = nil
     }
   }
 }

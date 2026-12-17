@@ -7,9 +7,8 @@ struct VersionFooter: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      SettingsRowIcon(symbol: "info.circle")
-      Text(verbatim: "v\(AppBuild.version) (\(AppBuild.number))")
-        .monospacedDigit()
+      Text(verbatim: "DewSpace  \(AppBuild.version) (\(AppBuild.number))")
+        .monospacedDigit().foregroundStyle(.secondary)
       Spacer(minLength: 4)
       Button("Release Notes") { showingNotes.toggle() }
         .buttonStyle(.borderless)
@@ -37,9 +36,10 @@ struct VersionFooter: View {
   }
 
   private var notes: String {
-    guard let url = Bundle.main.url(
-      forResource: "ReleaseNotes", withExtension: "txt", subdirectory: nil,
-      localization: language.resolved().rawValue),
+    guard
+      let url = Bundle.main.url(
+        forResource: "ReleaseNotes", withExtension: "txt", subdirectory: nil,
+        localization: language.resolved().rawValue),
       let value = try? String(contentsOf: url, encoding: .utf8)
     else { return language.text("Release notes unavailable.") }
     return value
