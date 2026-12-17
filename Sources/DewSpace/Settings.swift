@@ -119,22 +119,31 @@ private struct ShortcutControls: View {
   }
 
   var body: some View {
+    HStack(spacing: 6) {
+      if !state.recording, let issue = state.shortcutIssue {
+        Image(
+          systemName: issue.isWarning
+            ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill"
+        )
+        .font(.system(size: 11))
+        .foregroundStyle(issue.isWarning ? Color.orange : Color.red)
+        .frame(width: 18, height: 24)
+        .contentShape(Rectangle())
+        .help(Text(verbatim: helpText))
+        .accessibilityHidden(true)
+      }
+      recorder
+    }
+  }
+
+  private var recorder: some View {
     let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-    HStack(spacing: 0) {
+    return HStack(spacing: 0) {
       Button {
         state.refreshShortcutIssue()
         state.recording.toggle()
       } label: {
-        HStack(spacing: 6) {
-          if !state.recording, let issue = state.shortcutIssue {
-            Image(
-              systemName: issue.isWarning
-                ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill"
-            )
-            .font(.system(size: 11))
-            .foregroundStyle(issue.isWarning ? Color.orange : Color.red)
-            .accessibilityHidden(true)
-          }
+        Group {
           if let current = state.current, !state.recording {
             Text(verbatim: current.displayLabel)
               .font(.system(size: 14, weight: .medium))
