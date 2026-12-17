@@ -5,7 +5,11 @@ import Cocoa
   private let launcher = Launcher(commandUsage: SlashCommandUsage(defaults: .standard))
   private lazy var shortcut: GlobalShortcut = GlobalShortcut { [weak self] in
     guard let self else { return }
-    if settings.recording { settings.finishRecording() } else { launcher.toggle() }
+    if settings.recording {
+      settings.finishRecording()
+    } else {
+      launcher.toggle(selectedText: SelectedText.read)
+    }
   }
   private lazy var settings: Settings = Settings(
     shortcut: shortcut, preferences: launcher.preferences, status: status, display: display)

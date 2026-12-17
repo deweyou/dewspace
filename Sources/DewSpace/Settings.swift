@@ -35,7 +35,7 @@ private final class SettingsState {
     switch pane {
     case .general:
       let hasHint = recording || failure != nil || current == nil || !menuVisible
-      return hasHint ? 440 : 396
+      return hasHint ? 478 : 434
     case .search: return 444
     case .commands: return 266
     case .translation: return 270
@@ -216,6 +216,7 @@ private struct SettingsForm: View {
           }
         }
         .padding(.horizontal, 8)
+        SelectedTextSetting()
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
           Text("Launch at login")
         }

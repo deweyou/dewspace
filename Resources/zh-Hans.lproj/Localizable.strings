@@ -103,3 +103,5 @@
 "Open “{query}” in browser" = "在浏览器中打开“{query}”";
 "Search %@ for “{query}”" = "用 %@ 搜索“{query}”";
 "Couldn’t open webpage." = "无法打开网页。";
+"Use selected text on shortcut" = "快捷键唤起时带入选中文字";
+"Allow Accessibility…" = "授权辅助功能…";

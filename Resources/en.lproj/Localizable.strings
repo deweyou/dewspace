@@ -103,3 +103,5 @@
 "Open “{query}” in browser" = "Open “{query}” in browser";
 "Search %@ for “{query}”" = "Search %@ for “{query}”";
 "Couldn’t open webpage." = "Couldn’t open webpage.";
+"Use selected text on shortcut" = "Use selected text on shortcut";
+"Allow Accessibility…" = "Allow Accessibility…";

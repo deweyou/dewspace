@@ -192,10 +192,7 @@ private final class LauncherFieldEditor: NSTextView {
     guard let text = pasteboard.string(forType: .string), text.contains(where: \.isNewline) else {
       return super.readSelection(from: pasteboard, type: type)
     }
-    let line = text.split(whereSeparator: \.isNewline)
-      .map { $0.trimmingCharacters(in: .whitespaces) }
-      .filter { !$0.isEmpty }
-      .joined(separator: " ")
+    let line = SelectedText.singleLine(text)
     if !line.isEmpty { insertText(line, replacementRange: selectedRange()) }
     return true
   }
@@ -430,7 +427,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     return NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
   }
 
-  func toggle() {
+  private var importedQuery: String?
+
+  func toggle(selectedText: @MainActor () -> String? = { nil }) {
     if isVisible && isKeyWindow {
       orderOut(nil)
       return
@@ -448,10 +447,14 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       display: false)
     commandNames = .load()
     showNumbers = false
-    field.stringValue = ""
-    search()
+    let query = selectedText().map(SelectedText.singleLine) ?? ""
+    importedQuery = query.isEmpty ? nil : query
+    field.stringValue = query
+    history.stopBrowsing()
+    displayResults(for: query)
     makeKeyAndOrderFront(nil)
     makeFirstResponder(field)
+    if !query.isEmpty { inputEditor?.selectAll(nil) }
     mark.rootView.presentation += 1
     monitor.refreshIfNeeded()
   }
@@ -471,8 +474,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       translation = .ready
       updateFieldLayout()
     } else if isVisible {
-      history.finish(displayedQuery)
+      history.finish(displayedQuery == importedQuery ? "" : displayedQuery)
     }
+    importedQuery = nil
     super.orderOut(sender)
   }
 
@@ -888,7 +892,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   }
 
   private func launch(_ app: Application) {
-    let query = displayedQuery
+    let query = displayedQuery == importedQuery ? "" : displayedQuery
     orderOut(nil)
     Task {
       do {

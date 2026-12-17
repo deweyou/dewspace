@@ -81,11 +81,16 @@ import Testing
   window.center()
   let top = window.frame.maxY
   let width = window.frame.width
+  let generalHeight = window.frame.height
   tabs.selectedTabViewItemIndex = 1
   let searchHeight = window.frame.height
   for index in [2, 3, 0] {
     tabs.selectedTabViewItemIndex = index
-    #expect(window.frame.height < searchHeight)
+    if index == 0 {
+      #expect(window.frame.height == generalHeight)
+    } else {
+      #expect(window.frame.height < searchHeight)
+    }
     #expect(window.frame.width == width)
     #expect(abs(window.frame.maxY - top) <= 1)
   }
