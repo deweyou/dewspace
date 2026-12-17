@@ -5,6 +5,7 @@
 "Running" = "Running";
 "Loading apps…" = "Loading apps…";
 "Couldn’t load apps. Reopen the launcher." = "Couldn’t load apps. Reopen the launcher.";
+"Translate “%@”" = "Translate “%@”";
 "No apps found" = "No apps found";
 "Appearance" = "Appearance";
 "System" = "System";

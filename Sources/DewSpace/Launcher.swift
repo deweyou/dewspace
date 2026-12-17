@@ -43,9 +43,11 @@ private final class GlassTint: NSView {
 private enum LauncherMatch: Identifiable {
   case app(Application)
   case command(SlashCommand)
+  case suggestion(QuerySuggestion)
 
   func help(in language: AppLanguage) -> String {
     switch self {
+    case .suggestion(let action): action.title(in: language)
     case .app(let app): app.url.path
     case .command(let command): command.title(in: language)
     }
@@ -55,12 +57,14 @@ private enum LauncherMatch: Identifiable {
     switch self {
     case .app(let app): app.url.path
     case .command(let command): command.rawValue
+    case .suggestion(.translate): "suggestion.translate"
     }
   }
 }
 
 private struct Matches: View {
   let items: [LauncherMatch]
+  let pinnedCount: Int
   let preferences: SearchPreferences
   let selection: Int
   let language: AppLanguage
@@ -71,74 +75,90 @@ private struct Matches: View {
   let open: (LauncherMatch) -> Void
   @State private var hovered: String?
 
+  private func row(_ index: Int) -> some View {
+    let item = items[index]
+    let selected = index == selection
+    return Button {
+      open(item)
+    } label: {
+      HStack(spacing: 13) {
+        switch item {
+        case .command(let command):
+          // The overlapping translation bubbles are wider and heavier than the gear.
+          Image(systemName: command.symbol)
+            .font(.system(size: command == .translate ? 18 : 23))
+            .frame(width: 34, height: 34)
+          Text(command.title(in: language))
+            .font(.system(size: 16)).lineLimit(1)
+        case .suggestion(let action):
+          Image(systemName: action.symbol)
+            .font(.system(size: 18)).frame(width: 34, height: 34)
+          Text(verbatim: action.title(in: language))
+            .font(.system(size: 16)).lineLimit(1).truncationMode(.middle)
+        case .app(let app):
+          Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
+            .resizable().frame(width: 34, height: 34)
+          VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 7) {
+              Text(verbatim: preferences.displayName(for: app)).font(.system(size: 16))
+                .lineLimit(1)
+              if runningPaths.contains(app.url.path) {
+                Circle().fill(Color(nsColor: .systemGreen)).frame(width: 6, height: 6)
+                  .accessibilityLabel(language.text("Running"))
+              }
+            }
+            if duplicateNames.contains(preferences.displayName(for: app).lowercased()) {
+              Text((app.url.path as NSString).abbreviatingWithTildeInPath)
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.middle)
+            }
+          }
+        }
+        Spacer()
+        if showNumbers && index < 9 {
+          Text("⌘\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
+        } else if selected {
+          Image(systemName: "return").foregroundStyle(.secondary)
+        }
+      }
+      .padding(.horizontal, 14).frame(height: Layout.rowHeight)
+      .background(
+        .primary.opacity(selected ? 0.13 : hovered == item.id ? 0.06 : 0),
+        in: RoundedRectangle(cornerRadius: Layout.panelRadius - Layout.resultInset)
+      )
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).focusable(false).help(item.help(in: language))
+    .onHover { inside in hovered = inside ? item.id : nil }
+  }
+
   var body: some View {
+    let boundary = items.count - pinnedCount
     VStack(spacing: 0) {
       if let message {
         Text(message).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        ScrollViewReader { reader in
-          ScrollView {
-            LazyVStack(spacing: 0) {
-              ForEach(items.indices, id: \.self) { index in
-                let item = items[index]
-                let selected = index == selection
-                Button {
-                  open(item)
-                } label: {
-                  HStack(spacing: 13) {
-                    switch item {
-                    case .command(let command):
-                      // The overlapping translation bubbles are wider and heavier than the gear.
-                      Image(systemName: command.symbol)
-                        .font(.system(size: command == .translate ? 18 : 23))
-                        .frame(width: 34, height: 34)
-                      Text(command.title(in: language))
-                        .font(.system(size: 16)).lineLimit(1)
-                    case .app(let app):
-                      Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path))
-                        .resizable().frame(width: 34, height: 34)
-                      VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 7) {
-                          Text(verbatim: preferences.displayName(for: app)).font(.system(size: 16))
-                            .lineLimit(1)
-                          if runningPaths.contains(app.url.path) {
-                            Circle().fill(Color(nsColor: .systemGreen)).frame(width: 6, height: 6)
-                              .accessibilityLabel(language.text("Running"))
-                          }
-                        }
-                        if duplicateNames.contains(preferences.displayName(for: app).lowercased()) {
-                          Text((app.url.path as NSString).abbreviatingWithTildeInPath)
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
-                        }
-                      }
-                    }
-                    Spacer()
-                    if showNumbers && index < 9 {
-                      Text("⌘\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
-                    } else if selected {
-                      Image(systemName: "return").foregroundStyle(.secondary)
-                    }
-                  }
-                  .padding(.horizontal, 14).frame(height: Layout.rowHeight)
-                  .background(
-                    .primary.opacity(selected ? 0.13 : hovered == item.id ? 0.06 : 0),
-                    in: RoundedRectangle(cornerRadius: Layout.panelRadius - Layout.resultInset)
-                  )
-                  .contentShape(Rectangle())
+        if boundary > 0 {
+          ScrollViewReader { reader in
+            ScrollView {
+              LazyVStack(spacing: 0) {
+                ForEach(0..<boundary, id: \.self) { index in
+                  row(index).id(index)
                 }
-                .buttonStyle(.plain).focusable(false).help(item.help(in: language))
-                .onHover { inside in hovered = inside ? item.id : nil }
-                .id(index)
               }
             }
+            .onChange(of: selection) {
+              if selection < boundary { reader.scrollTo(selection) }
+            }
+            .onChange(of: items.first?.id) { reader.scrollTo(selection) }
           }
-          .onChange(of: selection) { reader.scrollTo(selection) }
-          .onChange(of: items.first?.id) { reader.scrollTo(selection) }
-          .padding(.vertical, Layout.resultInset)
+        }
+        ForEach(boundary..<items.count, id: \.self) { index in
+          row(index)
         }
       }
     }
+    .padding(.vertical, Layout.resultInset)
     .padding(.horizontal, Layout.resultInset)
     .background(Color(nsColor: .windowBackgroundColor).opacity(0.10))
   }
@@ -366,12 +386,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   }
 
   private func updateApplications(_ updated: [Application]) {
-    let previous = selectedApp?.url.path
+    let previous = loaded && matches.indices.contains(selection) ? matches[selection].id : nil
     apps = updated
     loaded = true
     onIndexLoaded?(apps)
     guard isVisible, !translating, !commandMode, !displayedQuery.isEmpty else { return }
-    matches = preferences.search(displayedQuery, in: apps).map(LauncherMatch.app)
+    matches = searchResults(for: displayedQuery)
     selection = matches.firstIndex { $0.id == previous } ?? 0
     render()
   }
@@ -512,6 +532,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     } else if (field.currentEditor() as? NSTextView)?.hasMarkedText() != true,
       let input = SlashCommand.translationInput(query, names: commandNames)
     {
+      commandUsage.record(.translate)
       setTranslationMode(true, input: input)
     } else {
       displayResults(for: query)
@@ -552,7 +573,6 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     sourceOverride = nil
     targetOverride = nil
     if enabled {
-      commandUsage.record(.translate)
       translationPreferences = .load()
     }
     translating = enabled
@@ -649,6 +669,11 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     }
   }
 
+  private func searchResults(for query: String) -> [LauncherMatch] {
+    preferences.search(query, in: apps).map(LauncherMatch.app)
+      + QuerySuggestion.matches(query).map(LauncherMatch.suggestion)
+  }
+
   private func displayResults(for query: String) {
     selection = 0
     displayedQuery = query
@@ -656,7 +681,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     commandMode = commands != nil
     matches =
       commands?.map(LauncherMatch.command)
-      ?? preferences.search(query, in: apps).map(LauncherMatch.app)
+      ?? searchResults(for: query)
     render()
   }
 
@@ -739,15 +764,20 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let message: String?
     if commandMode {
       message = matches.isEmpty ? language.text("No commands found") : nil
-    } else if !loaded {
+    } else if !loaded && matches.isEmpty {
       message = language.text("Loading apps…")
-    } else if apps.isEmpty {
+    } else if apps.isEmpty && matches.isEmpty {
       message = language.text("Couldn’t load apps. Reopen the launcher.")
     } else {
       message = matches.isEmpty ? language.text("No apps found") : nil
     }
+    let pinnedCount = matches.reversed().prefix {
+      if case .suggestion = $0 { return true }
+      return false
+    }.count
     let view = Matches(
-      items: matches, preferences: preferences, selection: selection, language: language,
+      items: matches, pinnedCount: min(pinnedCount, maxRows - 1),
+      preferences: preferences, selection: selection, language: language,
       runningPaths: runningPaths,
       duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
     ) { [weak self] in
@@ -802,7 +832,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
 
   private func execute(_ item: LauncherMatch) {
     switch item {
-    case .command(.translate): setTranslationMode(true)
+    case .suggestion(.translate(let text)):
+      setTranslationMode(true, input: text)
+      submitTranslation()
+    case .command(.translate):
+      commandUsage.record(.translate)
+      setTranslationMode(true)
     case .command(.settings):
       commandUsage.record(.settings)
       showSettings?()

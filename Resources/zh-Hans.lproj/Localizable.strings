@@ -5,6 +5,7 @@
 "Running" = "运行中";
 "Loading apps…" = "正在加载应用…";
 "Couldn’t load apps. Reopen the launcher." = "未能读取应用，请重新唤起";
+"Translate “%@”" = "翻译“%@”";
 "No apps found" = "未找到应用";
 "Appearance" = "外观";
 "System" = "跟随系统";
