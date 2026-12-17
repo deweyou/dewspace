@@ -90,6 +90,8 @@
 "Applications" = "应用";
 "Couldn’t add app" = "无法添加应用";
 "Restore All Defaults" = "全部恢复默认";
-"Each alias must be unique." = "别名不能重复。";
 "Unavailable" = "暂不可用";
 "Restore all command names?" = "恢复所有命令的默认名称？";
+"Display name" = "显示名称";
+"Search alias" = "搜索别名";
+"Restore original name" = "恢复原名";

@@ -89,17 +89,12 @@ struct SearchSettings: View {
       LazyVStack(spacing: 0) {
         ForEach(apps) { app in
           AliasSettingsRow(
-            title: app.name, icon: Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)),
-            aliases: preferences.aliases(for: app), language: language, path: app.url.path,
-            removeImport: imported ? { preferences.removeImport(at: app.url) } : nil
-          ) { values in
-            let nonempty = values.filter {
-              !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            }
-            guard SearchPreferences.normalizedAliases(nonempty).count == nonempty.count else {
-              throw AliasError.duplicate
-            }
-            return { preferences.setAliases(values, for: app) }
+            title: preferences.displayName(for: app),
+            icon: Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)),
+            aliases: preferences.alias(for: app).map { [$0] } ?? [],
+            language: language, path: app.url.path
+          ) {
+            ApplicationEditor(app: app, preferences: preferences, imported: imported)
           }
           if app.id != apps.last?.id { Divider().padding(.leading, 44) }
         }
@@ -107,6 +102,73 @@ struct SearchSettings: View {
       .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
     } header: {
       Text(title).font(.headline).padding(.leading, 10)
+    }
+  }
+}
+
+private struct ApplicationEditor: View {
+  let app: Application
+  let preferences: SearchPreferences
+  let imported: Bool
+  @Environment(\.dismiss) private var dismiss
+  @State private var name: String
+  @State private var alias: String
+
+  init(app: Application, preferences: SearchPreferences, imported: Bool) {
+    self.app = app
+    self.preferences = preferences
+    self.imported = imported
+    _name = State(initialValue: preferences.displayName(for: app))
+    _alias = State(initialValue: preferences.alias(for: app) ?? "")
+  }
+
+  var body: some View {
+    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 12) {
+      if imported {
+        GridRow {
+          Text("Display name")
+          HStack {
+            TextField("Display name", text: $name, prompt: Text(verbatim: app.name))
+            Button {
+              name = app.name
+            } label: {
+              Image(systemName: "arrow.counterclockwise")
+            }
+            .buttonStyle(.borderless)
+            .disabled(name == app.name)
+            .help("Restore original name")
+            .accessibilityLabel("Restore original name")
+          }
+        }
+      }
+      GridRow {
+        Text("Search alias")
+        TextField("Search alias", text: $alias, prompt: Text("Alias"))
+      }
+    }
+    .labelsHidden()
+    .textFieldStyle(.roundedBorder)
+    .autocorrectionDisabled()
+    Divider()
+    HStack {
+      if imported {
+        Button("Remove import") {
+          dismiss()
+          preferences.removeImport(at: app.url)
+        }
+        .buttonStyle(.borderless)
+        .help("Keep the app on disk.")
+      }
+      Spacer()
+      Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+      Button("Save") {
+        dismiss()
+        if imported { preferences.setDisplayName(name, for: app) }
+        if alias != (preferences.alias(for: app) ?? "") {
+          preferences.setAlias(alias, for: app)
+        }
+      }
+      .keyboardShortcut(.defaultAction)
     }
   }
 }

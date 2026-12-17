@@ -30,15 +30,13 @@ struct SettingsSearchField: View {
   }
 }
 
-struct AliasSettingsRow: View {
+struct AliasSettingsRow<Editor: View>: View {
   let title: String
   let icon: Image
   let aliases: [String]
   let language: AppLanguage
   var path: String?
-  var defaults: [String]?
-  var removeImport: (() -> Void)?
-  let prepare: ([String]) throws -> () -> Void
+  @ViewBuilder let editor: () -> Editor
   @State private var editing = false
 
   var body: some View {
@@ -62,59 +60,68 @@ struct AliasSettingsRow: View {
       .help("Edit settings")
       .accessibilityLabel(String(format: language.text("Settings for %@"), title))
       .popover(isPresented: $editing, arrowEdge: .trailing) {
-        AliasEditor(row: self, original: aliases)
-          .environment(\.locale, Locale(identifier: language.rawValue))
+        VStack(alignment: .leading, spacing: 12) {
+          HStack(spacing: 10) {
+            icon.resizable().scaledToFit().frame(width: 32, height: 32)
+            VStack(alignment: .leading, spacing: 3) {
+              Text(verbatim: title).font(.headline).lineLimit(1)
+              if let path {
+                Text(verbatim: path).font(.caption).foregroundStyle(.secondary)
+                  .lineLimit(1).truncationMode(.middle).help(path)
+              }
+            }
+          }
+          Divider()
+          editor()
+        }
+        .padding(16)
+        .frame(width: 340)
+        .background(PopoverEditingShortcuts())
+        .environment(\.locale, Locale(identifier: language.rawValue))
       }
     }
     .padding(.horizontal, 10).padding(.vertical, 9)
   }
 }
 
-enum AliasError: Error { case duplicate }
-
 private struct AliasField: Identifiable {
   let id = UUID()
   var text: String
 }
 
-private struct AliasEditor: View {
-  let row: AliasSettingsRow
+struct CommandAliasEditor: View {
+  let command: SlashCommand
+  let language: AppLanguage
+  @Binding var names: SlashNames
   @State private var fields: [AliasField]
   @FocusState private var focus: UUID?
   @Environment(\.dismiss) private var dismiss
 
-  init(row: AliasSettingsRow, original: [String]) {
-    self.row = row
-    _fields = State(initialValue: (original.isEmpty ? [""] : original).map { AliasField(text: $0) })
+  init(command: SlashCommand, language: AppLanguage, names: Binding<SlashNames>) {
+    self.command = command
+    self.language = language
+    _names = names
+    _fields = State(initialValue: names.wrappedValue[command].map { AliasField(text: $0) })
   }
 
   private func message(_ error: Error) -> String {
     switch error {
-    case AliasError.duplicate:
-      row.language.text("Each alias must be unique.")
     case SlashNames.ValidationError.missing:
-      row.language.text("Each action needs at least one name.")
+      language.text("Each action needs at least one name.")
     case SlashNames.ValidationError.duplicate(let name):
-      String(format: row.language.text("“%@” is already in use."), name)
+      String(format: language.text("“%@” is already in use."), name)
     default:
-      row.language.text("Use letters, numbers, hyphens or underscores.")
+      language.text("Use letters, numbers, hyphens or underscores.")
     }
   }
 
   var body: some View {
-    let result = Result { try row.prepare(fields.map(\.text)) }
+    let result = Result {
+      var values = names.fields
+      values[command] = fields.map(\.text)
+      return try names.editing(values)
+    }
     VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 10) {
-        row.icon.resizable().scaledToFit().frame(width: 32, height: 32)
-        VStack(alignment: .leading, spacing: 3) {
-          Text(verbatim: row.title).font(.headline).lineLimit(1)
-          if let path = row.path {
-            Text(verbatim: path).font(.caption).foregroundStyle(.secondary)
-              .lineLimit(1).truncationMode(.middle).help(path)
-          }
-        }
-      }
-      Divider()
       Text("Aliases").fontWeight(.medium)
       ScrollViewReader { reader in
         ScrollView {
@@ -154,40 +161,28 @@ private struct AliasEditor: View {
         }
         .buttonStyle(.link)
         Spacer()
-        if let defaults = row.defaults {
-          Button("Restore Defaults") {
-            fields = defaults.map { AliasField(text: $0) }
-          }.buttonStyle(.borderless)
-        }
+        Button("Restore Defaults") {
+          fields = command.defaultNames.map { AliasField(text: $0) }
+        }.buttonStyle(.borderless)
       }
       if case .failure(let error) = result {
         Text(message(error)).font(.callout).foregroundStyle(.red)
       }
       Divider()
       HStack {
-        if let remove = row.removeImport {
-          Button("Remove import") {
-            dismiss()
-            remove()
-          }
-          .buttonStyle(.borderless)
-          .help("Keep the app on disk.")
-        }
         Spacer()
         Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
         Button("Save") {
-          guard case .success(let save) = result else { return }
+          guard case .success(let updated) = result else { return }
           dismiss()
-          save()
+          names = updated
+          updated.save()
         }
         .keyboardShortcut(.defaultAction)
         .disabled((try? result.get()) == nil)
       }
     }
-    .padding(16)
-    .frame(width: 340)
     .onAppear { focus = fields.first?.id }
-    .background(PopoverEditingShortcuts())
   }
 }
 

@@ -90,6 +90,8 @@
 "Applications" = "Applications";
 "Couldn’t add app" = "Couldn’t add app";
 "Restore All Defaults" = "Restore All Defaults";
-"Each alias must be unique." = "Each alias must be unique.";
 "Unavailable" = "Unavailable";
 "Restore all command names?" = "Restore all command names?";
+"Display name" = "Display name";
+"Search alias" = "Search alias";
+"Restore original name" = "Restore original name";

@@ -61,6 +61,7 @@ private enum LauncherMatch: Identifiable {
 
 private struct Matches: View {
   let items: [LauncherMatch]
+  let preferences: SearchPreferences
   let selection: Int
   let language: AppLanguage
   let runningPaths: Set<String>
@@ -98,13 +99,14 @@ private struct Matches: View {
                         .resizable().frame(width: 34, height: 34)
                       VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 7) {
-                          Text(app.name).font(.system(size: 16)).lineLimit(1)
+                          Text(verbatim: preferences.displayName(for: app)).font(.system(size: 16))
+                            .lineLimit(1)
                           if runningPaths.contains(app.url.path) {
                             Circle().fill(Color(nsColor: .systemGreen)).frame(width: 6, height: 6)
                               .accessibilityLabel(language.text("Running"))
                           }
                         }
-                        if duplicateNames.contains(app.name.lowercased()) {
+                        if duplicateNames.contains(preferences.displayName(for: app).lowercased()) {
                           Text((app.url.path as NSString).abbreviatingWithTildeInPath)
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle)
@@ -266,7 +268,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       var seen = Set<String>()
       duplicateNames.removeAll()
       for case .app(let app) in matches {
-        let name = app.name.lowercased()
+        let name = preferences.displayName(for: app).lowercased()
         if !seen.insert(name).inserted { duplicateNames.insert(name) }
       }
     }
@@ -745,7 +747,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       message = matches.isEmpty ? language.text("No apps found") : nil
     }
     let view = Matches(
-      items: matches, selection: selection, language: language,
+      items: matches, preferences: preferences, selection: selection, language: language,
       runningPaths: runningPaths,
       duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
     ) { [weak self] in
@@ -818,7 +820,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       } catch {
         NSApp.activate()
         let alert = NSAlert(error: error)
-        alert.messageText = String(format: language.text("Couldn’t open %@."), app.name)
+        alert.messageText = String(
+          format: language.text("Couldn’t open %@."), preferences.displayName(for: app))
         alert.runModal()
       }
     }

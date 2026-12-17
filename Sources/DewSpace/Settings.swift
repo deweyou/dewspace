@@ -369,7 +369,7 @@ final class Settings: NSWindow {
     refreshLanguage()
     updateApps(apps)
     if let selected {
-      state.query = selected.name
+      state.query = state.preferences.displayName(for: selected)
       tabs.selectedTabViewItemIndex = SettingsPane.search.rawValue
     } else if opening {
       state.query = ""

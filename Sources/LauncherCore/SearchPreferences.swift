@@ -8,22 +8,51 @@ public final class SearchPreferences {
   @ObservationIgnored public var onImportsChanged: (([URL]) -> Void)?
   private let defaults: UserDefaults
   private var aliases: [String: [String]]
-  private var aliasKeys: [String: [SearchKey]]
+  private static let displayNameKey = "importedApplicationNames"
+  private var displayNames: [String: String]
+  private var customKeys: [String: [SearchKey]] = [:]
   private var choices: [[String: String]]
 
   public init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
-    importedURLs = (defaults.stringArray(forKey: Self.importKey) ?? []).map {
+    let importedPaths = defaults.stringArray(forKey: Self.importKey) ?? []
+    importedURLs = importedPaths.map {
       URL(filePath: $0, directoryHint: .isDirectory)
     }
     let stored = defaults.dictionary(forKey: "applicationAliases") as? [String: [String]] ?? [:]
     aliases = stored
-    aliasKeys = stored.mapValues { $0.map(SearchKey.init) }
+    let names = defaults.dictionary(forKey: Self.displayNameKey) as? [String: String] ?? [:]
+    let paths = Set(importedPaths)
+    displayNames = names.filter { paths.contains($0.key) }
     choices = defaults.array(forKey: "launchChoices") as? [[String: String]] ?? []
+    for path in Set(stored.keys).union(displayNames.keys) { updateKeys(for: path) }
   }
 
-  public func aliases(for app: Application) -> [String] {
-    aliases[app.url.path] ?? []
+  public func alias(for app: Application) -> String? {
+    // Older versions stored several aliases. Leave those records intact until edited.
+    aliases[app.url.path]?.first
+  }
+
+  public func displayName(for app: Application) -> String {
+    displayNames[app.url.path] ?? app.name
+  }
+
+  public func setDisplayName(_ value: String, for app: Application) {
+    guard importedURLs.contains(where: { $0.path == app.url.path }) else { return }
+    let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    saveDisplayName(name.isEmpty || name == app.name ? nil : name, for: app.url.path)
+  }
+
+  private func saveDisplayName(_ value: String?, for path: String) {
+    guard displayNames[path] != value else { return }
+    displayNames[path] = value
+    defaults.set(displayNames, forKey: Self.displayNameKey)
+    updateKeys(for: path)
+  }
+
+  private func updateKeys(for path: String) {
+    let keys = [aliases[path]?.first, displayNames[path]].compactMap { $0 }.map(SearchKey.init)
+    customKeys[path] = keys.isEmpty ? nil : keys
   }
 
   public func addApplication(at url: URL) -> Application? {
@@ -36,6 +65,7 @@ public final class SearchPreferences {
   }
 
   public func removeImport(at url: URL) {
+    saveDisplayName(nil, for: url.path)
     importedURLs.removeAll { $0.path == url.path }
     saveImports()
   }
@@ -45,16 +75,10 @@ public final class SearchPreferences {
     onImportsChanged?(importedURLs)
   }
 
-  public static func normalizedAliases(_ values: [String]) -> [String] {
-    var seen = Set<String>()
-    return values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-      .filter { !$0.isEmpty && seen.insert(SearchKey.normalize($0)).inserted }
-  }
-
-  public func setAliases(_ values: [String], for app: Application) {
-    let names = Self.normalizedAliases(values)
-    aliases[app.url.path] = names.isEmpty ? nil : names
-    aliasKeys[app.url.path] = names.isEmpty ? nil : names.map(SearchKey.init)
+  public func setAlias(_ value: String, for app: Application) {
+    let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    aliases[app.url.path] = name.isEmpty ? nil : [name]
+    updateKeys(for: app.url.path)
     defaults.set(aliases, forKey: "applicationAliases")
   }
 
@@ -83,7 +107,7 @@ public final class SearchPreferences {
     for path in recent { counts[path, default: 0] += 1 }
     let preferred = recent.max { counts[$0, default: 0] < counts[$1, default: 0] }
     return Application.search(
-      query, in: apps, aliases: aliasKeys,
+      query, in: apps, aliases: customKeys,
       preferred: preferred.flatMap { counts[$0, default: 0] >= 2 ? $0 : nil }, usage: usage)
   }
 }

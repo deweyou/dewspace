@@ -26,15 +26,9 @@ struct SlashCommandEditor: View {
           ForEach(commands, id: \.self) { command in
             AliasSettingsRow(
               title: command.title(in: language), icon: Image(systemName: command.symbol),
-              aliases: names[command], language: language, defaults: command.defaultNames
-            ) { values in
-              var fields = names.fields
-              fields[command] = values
-              let updated = try names.editing(fields)
-              return {
-                names = updated
-                updated.save()
-              }
+              aliases: names[command], language: language
+            ) {
+              CommandAliasEditor(command: command, language: language, names: $names)
             }
             if command != commands.last { Divider().padding(.leading, 44) }
           }
