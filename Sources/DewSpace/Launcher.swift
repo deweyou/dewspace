@@ -517,7 +517,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate {
           options: [.usesLineFragmentOrigin, .usesFontLeading],
           attributes: [.font: NSFont.systemFont(ofSize: 20)])
         height = min(240, max(102, ceil(bounds.height) + 70))
-      case .missingLanguages, .rateLimited, .failed: height = 118
+      case .missingLanguages, .failed: height = 118
       }
     } else {
       height =

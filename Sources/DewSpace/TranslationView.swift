@@ -34,12 +34,7 @@ struct TranslationView: View {
       case .missingLanguages:
         Text(
           language.text(
-            "Google unavailable. Download English and Chinese in System Settings → General → Language & Region → Translation Languages."
-          ))
-      case .rateLimited:
-        Text(
-          language.text(
-            "Google is rate limiting requests. Try later or download English and Chinese for Apple Translation in System Settings."
+            "Online translation unavailable. Download English and Chinese in System Settings → General → Language & Region → Translation Languages."
           ))
       case .failed:
         Text(language.text("Translation failed. Press Return to retry."))
@@ -48,7 +43,7 @@ struct TranslationView: View {
       HStack(spacing: 12) {
         Text(language.text(query.toEnglish ? "Chinese → English" : "English → Chinese"))
         if case .translated(_, let provider) = state {
-          Text(provider)
+          Text(provider == "Youdao" ? language.text("Youdao") : provider)
         } else if state == .ready {
           Text("Google")
         }
@@ -57,10 +52,6 @@ struct TranslationView: View {
           ProgressView().controlSize(.small)
           Text(language.text("Translating…"))
         } else {
-          if let url = query.baiduURL {
-            Link(language.text("Open in Baidu"), destination: url)
-              .help(language.text("Send the original text to Baidu in your browser"))
-          }
           Button(action: submit) {
             HStack(spacing: 5) {
               Text(

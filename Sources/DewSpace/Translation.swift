@@ -14,22 +14,6 @@ struct TranslationQuery: Equatable {
   var source: Locale.Language { Locale.Language(identifier: toEnglish ? "zh-Hans" : "en") }
   var target: Locale.Language { Locale.Language(identifier: toEnglish ? "en" : "zh-Hans") }
 
-  private func encodedURL(_ components: URLComponents?) -> URL? {
-    var url = components
-    let query = components?.percentEncodedQuery
-    url?.percentEncodedQuery = query?.replacingOccurrences(of: "+", with: "%2B")
-    return url?.url
-  }
-
-  var baiduURL: URL? {
-    var url = URLComponents(string: "https://fanyi.baidu.com/mtpe-individual/transText")
-    url?.queryItems = [
-      URLQueryItem(name: "query", value: text),
-      URLQueryItem(name: "lang", value: toEnglish ? "zh2en" : "en2zh"),
-    ]
-    return encodedURL(url)
-  }
-
   // Match Easydict 2.28.1's GTX text translation request.
   func googleRequest(in session: Session) -> DataRequest {
     let parameters: Parameters = [
@@ -39,13 +23,13 @@ struct TranslationQuery: Equatable {
     return session.request(
       "https://translate.google.com/translate_a/single", method: .get,
       parameters: parameters,
-      requestModifier: { $0.timeoutInterval = 15 }
+      requestModifier: { $0.timeoutInterval = Translator.googleTimeout }
     ).validate(statusCode: 200..<300)
   }
 }
 
 enum TranslationState: Equatable {
-  case ready, loading, missingLanguages, rateLimited, failed
+  case ready, loading, missingLanguages, failed
   case translated(String, provider: String)
 
   var output: String? {
@@ -55,7 +39,7 @@ enum TranslationState: Equatable {
 }
 
 enum Translator {
-  struct RateLimit: Error {}
+  static let googleTimeout: TimeInterval = 2.5
 
   static func decodeGoogle(_ data: Data) throws -> String {
     struct Response: Decodable {
@@ -82,8 +66,10 @@ enum Translator {
     let cookies = session.session.configuration.httpCookieStorage?.cookies(for: home) ?? []
     if cookies.isEmpty {
       // Start a session without sending the user's text to the homepage.
-      let page = session.request(home, requestModifier: { $0.timeoutInterval = 5 })
-        .validate(statusCode: 200..<300)
+      let page = session.request(
+        home, requestModifier: { $0.timeoutInterval = Translator.googleTimeout }
+      )
+      .validate(statusCode: 200..<300)
       _ = try await googleData(page)
     }
     try Task.checkCancellation()
@@ -94,7 +80,6 @@ enum Translator {
   private static func googleData(_ request: DataRequest) async throws -> Data {
     let response = await request.serializingData().response
     try Task.checkCancellation()
-    if response.response?.statusCode == 429 { throw RateLimit() }
     return try response.result.get()
   }
 
@@ -107,18 +92,44 @@ enum Translator {
     return .translated(response.targetText, provider: "Apple")
   }
 
+  // Bound the entire attempt, including Google's initial cookie request.
+  static func within(_ limit: Duration, operation: @escaping @Sendable () async throws -> String)
+    async throws -> String
+  {
+    try await withThrowingTaskGroup(of: String.self) { group in
+      group.addTask { try await operation() }
+      group.addTask {
+        try await Task.sleep(for: limit)
+        throw URLError(.timedOut)
+      }
+      defer { group.cancelAll() }
+      guard let text = try await group.next() else { throw CancellationError() }
+      return text
+    }
+  }
+
   static func translate(
     _ query: TranslationQuery,
-    online: (TranslationQuery) async throws -> String = google,
+    primary: @escaping @Sendable (TranslationQuery) async throws -> String = google,
+    secondary: @escaping @Sendable (TranslationQuery) async throws -> String = youdao,
     local: (TranslationQuery) async throws -> TranslationState = apple
   ) async throws -> TranslationState {
-    do {
-      return .translated(try await online(query), provider: "Google")
-    } catch {
+    for (provider, limit, fetch) in [
+      ("Google", Duration.seconds(googleTimeout), primary),
+      ("Youdao", .milliseconds(1500), secondary),
+    ] {
       try Task.checkCancellation()
-      let fallback = try await local(query)
-      if error is RateLimit, fallback == .missingLanguages { return .rateLimited }
-      return fallback
+      do {
+        let text = try await within(limit) { try await fetch(query) }
+        try Task.checkCancellation()
+        return .translated(text, provider: provider)
+      } catch {
+        try Task.checkCancellation()
+        let cause = (error as? AFError)?.underlyingError ?? error
+        if (cause as? URLError)?.code == .notConnectedToInternet { break }
+      }
     }
+    try Task.checkCancellation()
+    return try await local(query)
   }
 }

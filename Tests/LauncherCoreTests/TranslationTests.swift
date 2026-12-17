@@ -26,19 +26,16 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
   #expect(TranslationQuery("打开 Finder").toEnglish)
   let query = TranslationQuery("  C++ & B #1?  ")
   #expect(!query.toEnglish)
-  for url in [query.baiduURL, try offlineRequest(query).url] {
-    let components = URLComponents(url: try #require(url), resolvingAgainstBaseURL: false)
-    #expect(
-      components?.queryItems?.last(where: { ["q", "query"].contains($0.name) })?.value == query.text
-    )
-  }
+  let url = try #require(offlineRequest(query).url)
+  let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+  #expect(components?.queryItems?.first(where: { $0.name == "q" })?.value == query.text)
 }
 
 @Test func googleTextRequestUsesExplicitLanguageAndUTF8() throws {
   for (text, source, target) in [("Hello world", "en", "zh-CN"), ("你好世界", "zh-CN", "en")] {
     let request = try offlineRequest(TranslationQuery(text))
     #expect(request.httpMethod == "GET")
-    #expect(request.timeoutInterval == 15)
+    #expect(request.timeoutInterval == 2.5)
     let url = try #require(request.url)
     #expect(url.host == "translate.google.com")
     #expect(url.path == "/translate_a/single")
@@ -61,26 +58,90 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
   }
 }
 
-@Test func offlineFallbackOnlyOnFailure() async throws {
+@Test func translationUsesFirstSuccessfulProvider() async throws {
   let query = TranslationQuery("hello")
-  let online = try await Translator.translate(
-    query, online: { _ in "你好" },
-    local: { _ in
-      Issue.record("Unexpected fallback")
-      return .failed
-    })
-  #expect(online == .translated("你好", provider: "Google"))
+  let primary = try await Translator.translate(
+    query, primary: { _ in "你好" },
+    secondary: { _ in
+      Issue.record("Unexpected Youdao request")
+      return ""
+    },
+    local: { _ in .failed })
+  #expect(primary == .translated("你好", provider: "Google"))
+  let secondary = try await Translator.translate(
+    query, primary: { _ in throw URLError(.timedOut) },
+    secondary: { _ in "你好" }, local: { _ in .failed })
+  #expect(secondary == .translated("你好", provider: "Youdao"))
   let offline = try await Translator.translate(
-    query, online: { _ in throw URLError(.timedOut) },
+    query, primary: { _ in throw URLError(.badServerResponse) },
+    secondary: { _ in throw URLError(.cannotParseResponse) },
     local: { _ in .translated("你好", provider: "Apple") })
   #expect(offline == .translated("你好", provider: "Apple"))
 }
 
-@Test func rateLimitWithoutOfflineLanguages() async throws {
+@Test func offlineSkipsYoudao() async throws {
   let result = try await Translator.translate(
-    TranslationQuery("hello"), online: { _ in throw Translator.RateLimit() },
+    TranslationQuery("hello"),
+    primary: { _ in throw AFError.sessionTaskFailed(error: URLError(.notConnectedToInternet)) },
+    secondary: { _ in
+      Issue.record("Offline")
+      return ""
+    },
     local: { _ in .missingLanguages })
-  #expect(result == .rateLimited)
+  #expect(result == .missingLanguages)
+}
+
+@Test func deadlineCancelsSlowTranslation() async {
+  await #expect(throws: URLError(.timedOut)) {
+    try await Translator.within(.milliseconds(20)) {
+      try await Task.sleep(for: .seconds(5))
+      return "late"
+    }
+  }
+}
+
+@Test func cancellingTranslationDoesNotForwardText() async {
+  let task = Task {
+    try await Translator.translate(
+      TranslationQuery("hello"),
+      primary: { _ in
+        try await Task.sleep(for: .seconds(5))
+        return "late"
+      },
+      secondary: { _ in
+        Issue.record("Unexpected Youdao request")
+        return ""
+      },
+      local: { _ in
+        Issue.record("Unexpected system request")
+        return .failed
+      })
+  }
+  task.cancel()
+  await #expect(throws: CancellationError.self) { try await task.value }
+}
+
+@Test func youdaoHandlesSentencesAndDictionaryEntries() throws {
+  let sentence = #"{"input":"打开 Finder","fanyi":{"type":"zh-CHS2en","tran":"Open Finder"}}"#
+  let english =
+    #"{"input":"calendar","ec":{"word":[{"trs":[{"tr":[{"l":{"i":["n. 日历；日程表"]}}]}]}]}}"#
+  let chinese =
+    ##"{"input":"早上好","ce":{"word":[{"trs":[{"tr":[{"l":{"i":["",{"#text":"good"}," ",{"#text":"morning"}]}}]}]}]}}"##
+  for (text, input, expected) in [
+    (sentence, "打开 Finder", "Open Finder"), (english, "calendar", "日历"),
+    (chinese, "早上好", "good morning"),
+  ] {
+    #expect(
+      try Translator.decodeYoudao(Data(text.utf8), query: TranslationQuery(input)) == expected)
+  }
+  for invalid in [
+    sentence, #"{"input":"hello","fanyi":{"type":"en2zh-CHS","tran":" "}}"#,
+    #"{"input":"hello","fanyi":{"type":"zh-CHS2en","tran":"hi"}}"#, "{}",
+  ] {
+    #expect(throws: URLError.self) {
+      try Translator.decodeYoudao(Data(invalid.utf8), query: TranslationQuery("hello"))
+    }
+  }
 }
 
 @MainActor @Test func translationOnlySubmitsOnReturnAndInvalidatesOnEdit() async throws {
@@ -157,7 +218,7 @@ private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {
   configuration.protocolClasses = [GoogleSessionStub.self]
   let session = Session(configuration: configuration)
   let query = TranslationQuery("Hello")
-  await #expect(throws: Translator.RateLimit.self) {
+  await #expect(throws: AFError.self) {
     try await Translator.google(query, in: session)
   }
   let cookie = try #require(
@@ -168,7 +229,7 @@ private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {
   storage.setCookie(cookie)
   #expect(try await Translator.google(query, in: session) == "你好")
   storage.deleteCookie(cookie)
-  await #expect(throws: Translator.RateLimit.self) {
+  await #expect(throws: AFError.self) {
     try await Translator.google(query, in: session)
   }
 }
