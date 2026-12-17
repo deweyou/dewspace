@@ -630,7 +630,6 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   }
 
   private func displayResults(for query: String) {
-    updateMark(for: query)
     selection = 0
     displayedQuery = query
     let commands = SlashCommand.matches(query)
@@ -639,11 +638,6 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       commands?.map(LauncherMatch.command)
       ?? preferences.search(query, in: apps).map(LauncherMatch.app)
     render()
-  }
-
-  private func updateMark(for query: String) {
-    let active = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    if mark.rootView.active != active { mark.rootView.active = active }
   }
 
   private func textHeight(_ text: String, width: CGFloat) -> CGFloat {
@@ -773,7 +767,6 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
         // Only update the editor. The active search stays empty until Return or an edit.
         textView.string = query
         textView.selectAll(nil)
-        updateMark(for: query)
         return true
       }
       history.stopBrowsing()
