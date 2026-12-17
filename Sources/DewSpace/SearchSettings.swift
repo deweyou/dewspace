@@ -29,6 +29,10 @@ struct SearchSettings: View {
         } label: {
           Label("Add app…", systemImage: "plus")
         }
+        .labelStyle(.iconOnly)
+        .buttonBorderShape(.circle)
+        .controlSize(.large)
+        .help("Add app…")
       }
       if matches.isEmpty && missing.isEmpty {
         ContentUnavailableView("No apps found", systemImage: "magnifyingglass")
