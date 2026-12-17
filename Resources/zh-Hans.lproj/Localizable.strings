@@ -114,3 +114,5 @@
 "With Accessibility access, the shortcut brings selected text into the search field. You can also allow access later in Settings." = "授权后，按快捷键就能将选中的文字带入搜索框。也可稍后在设置中授权。";
 "Get Started" = "开始使用";
 "Selected text" = "带入选中文字";
+"Web Search" = "网页搜索";
+"DewSpace opens links and search results in this browser." = "DewSpace 会用这个浏览器打开网址和搜索结果。";

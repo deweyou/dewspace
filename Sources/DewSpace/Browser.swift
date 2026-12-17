@@ -78,6 +78,8 @@ struct BrowserSettings: View {
           Text(verbatim: engine.rawValue).tag(engine)
         }
       }
+    } footer: {
+      Text("DewSpace opens links and search results in this browser.")
     }
     .padding(.horizontal, 8)
     .onAppear { browsers = Browser.installed() }

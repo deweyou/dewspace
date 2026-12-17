@@ -36,9 +36,10 @@ private final class SettingsState {
     switch pane {
     case .general:
       let hasHint = recording || failure != nil || current == nil || !menuVisible
-      return hasHint ? 478 : 434
-    case .search: return 444
+      return hasHint ? 396 : 352
+    case .applications: return 444
     case .commands: return 266
+    case .webSearch: return 152
     case .translation: return 270
     }
   }
@@ -97,13 +98,14 @@ private final class SettingsState {
 }
 
 private enum SettingsPane: Int, CaseIterable {
-  case general, search, commands, translation
+  case general, applications, commands, webSearch, translation
 
   var label: String {
     switch self {
     case .general: "General"
-    case .search: "Search"
+    case .applications: "Applications"
     case .commands: "Commands"
+    case .webSearch: "Web Search"
     case .translation: "Translation"
     }
   }
@@ -111,8 +113,9 @@ private enum SettingsPane: Int, CaseIterable {
   var symbol: String {
     switch self {
     case .general: "gearshape"
-    case .search: "magnifyingglass"
+    case .applications: "square.grid.2x2"
     case .commands: "command"
+    case .webSearch: "globe"
     case .translation: "translate"
     }
   }
@@ -205,12 +208,14 @@ private struct SettingsForm: View {
     Group {
       switch pane {
       case .general: general
-      case .search:
+      case .applications:
         SearchSettings(
           apps: state.apps, preferences: state.preferences, language: state.language,
           query: $state.query)
       case .commands:
         SlashCommandEditor(language: state.language)
+      case .webSearch:
+        Form { BrowserSettings() }
       case .translation:
         TranslationSettings(language: state.language)
       }
@@ -279,7 +284,6 @@ private struct SettingsForm: View {
         }
         .padding(.horizontal, 8)
       }
-      BrowserSettings()
       Section {
         VersionFooter(language: state.language, showWelcome: showWelcome)
           .padding(.horizontal, 8)
@@ -415,7 +419,7 @@ final class Settings: NSWindow {
     updateApps(apps)
     if let selected {
       state.query = state.preferences.displayName(for: selected)
-      tabs.selectedTabViewItemIndex = SettingsPane.search.rawValue
+      tabs.selectedTabViewItemIndex = SettingsPane.applications.rawValue
     } else if opening {
       state.query = ""
     }

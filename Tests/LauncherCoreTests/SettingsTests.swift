@@ -76,20 +76,23 @@ import Testing
     shortcut: GlobalShortcut {}, preferences: SearchPreferences(), status: status,
     display: DisplayPreferences())
   let tabs = try #require(window.contentViewController as? NSTabViewController)
-  #expect(tabs.tabViewItems.count == 4)
+  let language = AppLanguage.system.resolved()
+  let expected = ["General", "Applications", "Commands", "Web Search", "Translation"]
+    .map { language.text($0) }
+  #expect(tabs.tabViewItems.map(\.label) == expected)
   #expect(tabs.tabStyle == .toolbar)
   window.center()
   let top = window.frame.maxY
   let width = window.frame.width
   let generalHeight = window.frame.height
   tabs.selectedTabViewItemIndex = 1
-  let searchHeight = window.frame.height
-  for index in [2, 3, 0] {
+  let applicationsHeight = window.frame.height
+  for index in [2, 3, 4, 0] {
     tabs.selectedTabViewItemIndex = index
     if index == 0 {
       #expect(window.frame.height == generalHeight)
     } else {
-      #expect(window.frame.height < searchHeight)
+      #expect(window.frame.height < applicationsHeight)
     }
     #expect(window.frame.width == width)
     #expect(abs(window.frame.maxY - top) <= 1)
