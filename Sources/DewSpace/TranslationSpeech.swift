@@ -12,7 +12,12 @@ enum SpeechPart {
   var shortcut: String { self == .original ? "⌘S" : "⇧⌘S" }
 }
 
-@MainActor @Observable final class TranslationSpeech: NSObject, AVSpeechSynthesizerDelegate {
+@MainActor @Observable final class TranslationSpeech: NSObject, AVSpeechSynthesizerDelegate,
+  AVAudioPlayerDelegate
+{
+  private var playback: Task<Void, Never>?
+  private var player: AVAudioPlayer?
+  private var completion: CheckedContinuation<Bool, Never>?
   private(set) var playing: SpeechPart?
   private var active: AVSpeechUtterance?
   @ObservationIgnored private lazy var synthesizer: AVSpeechSynthesizer = {
@@ -38,17 +43,61 @@ enum SpeechPart {
     let same = playing == part
     stop()
     guard !same else { return }
-    let utterance = Self.utterance(text, language: part.language(for: query))
-    active = utterance
     playing = part
-    synthesizer.speak(utterance)
+    let language = part.language(for: query)
+    playback = Task { [weak self] in
+      await OnlineSpeech.speak(text, language: language) { audio in
+        await self?.play(audio) ?? false
+      } system: {
+        let utterance = Self.utterance(text, language: language)
+        self?.active = utterance
+        self?.synthesizer.speak(utterance)
+      }
+      guard !Task.isCancelled, let self else { return }
+      playback = nil
+      if active == nil { playing = nil }
+    }
+  }
+
+  private func play(_ audio: Data) async -> Bool {
+    guard let player = try? AVAudioPlayer(data: audio), player.duration > 0 else { return false }
+    player.delegate = self
+    guard player.play() else { return false }
+    self.player = player
+    return await withCheckedContinuation { completion = $0 }
   }
 
   func stop() {
-    guard active != nil else { return }
-    active = nil
+    playback?.cancel()
+    playback = nil
     playing = nil
-    synthesizer.stopSpeaking(at: .immediate)
+    player?.stop()
+    finishAudio(false)
+    if active != nil {
+      active = nil
+      synthesizer.stopSpeaking(at: .immediate)
+    }
+  }
+
+  private func finishAudio(_ success: Bool) {
+    player = nil
+    completion?.resume(returning: success)
+    completion = nil
+  }
+
+  nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+    audioEnded(ObjectIdentifier(player), success: flag)
+  }
+
+  nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+    audioEnded(ObjectIdentifier(player), success: false)
+  }
+
+  private nonisolated func audioEnded(_ id: ObjectIdentifier, success: Bool) {
+    Task { @MainActor [weak self] in
+      guard let self, let player, ObjectIdentifier(player) == id else { return }
+      finishAudio(success)
+    }
   }
 
   nonisolated func speechSynthesizer(
