@@ -250,3 +250,20 @@ private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {
   speech.toggle(.translation, query: TranslationQuery("Hello"), output: nil)
   #expect(speech.playing == nil)
 }
+
+@Test func translationDownloadOnlyStartsOnRequestAndCanBeRetried() throws {
+  var download = LanguageDownload()
+  #expect(download.configuration == nil)
+  download.start()
+  let first = try #require(download.configuration)
+  #expect(first.source == TranslationQuery("hello").source)
+  #expect(first.target == TranslationQuery("hello").target)
+  #expect(download.isPreparing)
+  download.start()
+  #expect(download.configuration == first)
+  download.finish()
+  #expect(!download.isPreparing)
+  download.start()
+  let second = try #require(download.configuration)
+  #expect(second.version > first.version)
+}

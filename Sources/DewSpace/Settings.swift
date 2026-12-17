@@ -33,7 +33,7 @@ private final class SettingsState {
 
   var contentHeight: CGFloat {
     let hasHint = recording || failure != nil || current == nil || !menuVisible
-    return 352 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
+    return 410 + (selected == nil ? 0 : 104) + (hasHint ? 44 : 0)
   }
 
   init(shortcut: GlobalShortcut, preferences: SearchPreferences, status: NSStatusItem) {
@@ -226,6 +226,8 @@ private struct SettingsForm: View {
           rowLabel("Appearance", symbol: "circle.lefthalf.filled")
         }
         .padding(.horizontal, 8)
+        TranslationLanguageRow(presentation: state.presentation)
+          .padding(.horizontal, 8)
       }
 
       if state.selected != nil {
