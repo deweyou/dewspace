@@ -30,17 +30,25 @@ private final class SettingsState {
   }
   var apps: [Application] = []
   var query = ""
-  var pane = SettingsPane.general
+  var pane = SettingsPane.general {
+    didSet {
+      guard oldValue != pane else { return }
+      recording = false
+      failure = nil
+      onPaneChange?()
+    }
+  }
+  var filter = ""
+  var onPaneChange: (() -> Void)?
 
-  var contentHeight: CGFloat {
-    switch pane {
-    case .general:
-      let hasHint = recording || failure != nil || current == nil || !menuVisible
-      return hasHint ? 396 : 352
-    case .applications: return 444
-    case .commands: return 266
-    case .webSearch: return 152
-    case .translation: return 270
+  var matches: [SettingsPane] { SettingsPane.matching(filter, language: language) }
+
+  func filterPanes(_ text: String) {
+    filter = text
+    if !matches.contains(pane), let first = matches.first {
+      pane = first
+    } else {
+      onPaneChange?()
     }
   }
 
@@ -94,42 +102,6 @@ private final class SettingsState {
     failure = shortcut.register(candidate) ? nil : .shortcut(candidate.label)
     current = shortcut.current
     syncMenuIcon()
-  }
-}
-
-private enum SettingsPane: Int, CaseIterable {
-  case general, applications, commands, webSearch, translation
-
-  var label: String {
-    switch self {
-    case .general: "General"
-    case .applications: "Applications"
-    case .commands: "Commands"
-    case .webSearch: "Web Search"
-    case .translation: "Translation"
-    }
-  }
-
-  var symbol: String {
-    switch self {
-    case .general: "gearshape"
-    case .applications: "square.grid.2x2"
-    case .commands: "command"
-    case .webSearch: "globe"
-    case .translation: "translate"
-    }
-  }
-}
-
-private final class SettingsTabs: NSTabViewController {
-  var onSelect: ((SettingsPane) -> Void)?
-
-  override func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
-    super.tabView(tabView, didSelect: tabViewItem)
-    guard let tabViewItem,
-      let pane = SettingsPane(rawValue: tabView.indexOfTabViewItem(tabViewItem))
-    else { return }
-    onSelect?(pane)
   }
 }
 
@@ -198,16 +170,91 @@ private struct ShortcutControls: View {
 }
 
 private struct SettingsForm: View {
-  let pane: SettingsPane
   @Bindable var state: SettingsState
   @Bindable var display: DisplayPreferences
   let showWelcome: () -> Void
-  let resize: () -> Void
 
   var body: some View {
+    HStack(spacing: 0) {
+      sidebar
+        .frame(width: 205)
+        .background(.regularMaterial)
+      Divider()
+      VStack(alignment: .leading, spacing: 0) {
+        if state.matches.isEmpty {
+          ContentUnavailableView.search(text: state.filter)
+        } else {
+          Text(verbatim: state.language.text(state.pane.label))
+            .font(.title2.weight(.semibold))
+            .padding(.horizontal, 20)
+            .frame(height: 52)
+          detail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .background(Color(nsColor: .windowBackgroundColor))
+    }
+    .ignoresSafeArea()
+    .environment(\.locale, Locale(identifier: state.language.rawValue))
+  }
+
+  private var sidebar: some View {
+    let matches = state.matches
+    let selection = Binding<SettingsPane?>(
+      get: { matches.contains(state.pane) ? state.pane : nil },
+      set: { if let pane = $0 { state.pane = pane } })
+    return VStack(spacing: 6) {
+      SettingsSearchField(
+        prompt: "Search settings",
+        query: Binding(get: { state.filter }, set: state.filterPanes)
+      )
+      .padding(.horizontal, 12)
+      .padding(.top, 42)
+      List(selection: selection) {
+        ForEach(SettingsPane.Group.allCases, id: \.self) { group in
+          let panes = matches.filter { $0.group == group }
+          if !panes.isEmpty {
+            Section {
+              ForEach(panes, id: \.self) { pane in
+                Label {
+                  Text(verbatim: state.language.text(pane.label))
+                } icon: {
+                  Image(systemName: pane.symbol).frame(width: 20)
+                }
+                .frame(height: 27)
+                .tag(pane)
+              }
+            } header: {
+              if group == .features { Text("Features") }
+            }
+          }
+        }
+      }
+      .listStyle(.sidebar)
+      .scrollContentBackground(.hidden)
+    }
+  }
+
+  private var detail: some View {
     Group {
-      switch pane {
+      switch state.pane {
       case .general: general
+      case .appearance: appearance
+      case .permissions:
+        Form {
+          Section {
+            LabeledContent("Use selected text on shortcut") {
+              AccessibilityAccess(status: state.access)
+            }
+          } footer: {
+            Text(
+              "Accessibility lets DewSpace read selected text only when you use the launcher shortcut."
+            )
+          }
+        }
+      case .about:
+        AboutSettings(language: state.language, showWelcome: showWelcome)
+          .frame(maxWidth: .infinity)
       case .applications:
         SearchSettings(
           apps: state.apps, preferences: state.preferences, language: state.language,
@@ -222,8 +269,6 @@ private struct SettingsForm: View {
     }
     .formStyle(.grouped)
     .scrollContentBackground(.hidden)
-    .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
-    .environment(\.locale, Locale(identifier: state.language.rawValue))
     .toggleStyle(.switch)
     .scrollBounceBehavior(.basedOnSize)
   }
@@ -240,10 +285,6 @@ private struct SettingsForm: View {
               .frame(height: 40)
             Text("Launcher shortcut").fontWeight(.semibold)
           }
-        }
-        .padding(.horizontal, 8)
-        LabeledContent("Use selected text on shortcut") {
-          AccessibilityAccess(status: state.access)
         }
         .padding(.horizontal, 8)
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
@@ -266,6 +307,11 @@ private struct SettingsForm: View {
           Text("Type / in the launcher and choose Open Settings.")
         }
       }
+    }
+  }
+
+  private var appearance: some View {
+    Form {
       Section {
         Picker(selection: $display.language) {
           Text("System").tag(AppLanguage.system)
@@ -284,12 +330,7 @@ private struct SettingsForm: View {
         }
         .padding(.horizontal, 8)
       }
-      Section {
-        VersionFooter(language: state.language, showWelcome: showWelcome)
-          .padding(.horizontal, 8)
-      }
     }
-    .onChange(of: state.contentHeight) { resize() }
   }
 }
 
@@ -306,8 +347,7 @@ final class Settings: NSWindow {
 
   private let display: DisplayPreferences
   private let state: SettingsState
-  private let tabs = SettingsTabs()
-  private static let paneWidth: CGFloat = 520
+  var selectedPane: SettingsPane { state.pane }
   var recording: Bool { state.recording }
 
   init(
@@ -316,38 +356,25 @@ final class Settings: NSWindow {
   ) {
     self.display = display
     state = SettingsState(shortcut: shortcut, preferences: preferences, status: status)
+    let initialSize = NSSize(width: 742, height: 478)
     super.init(
-      contentRect: NSRect(x: 0, y: 0, width: Self.paneWidth, height: state.contentHeight),
-      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+      contentRect: NSRect(origin: .zero, size: initialSize),
+      styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered,
+      defer: false)
     isReleasedWhenClosed = false
-    tabs.tabStyle = .toolbar
-    tabs.transitionOptions = []
-    tabs.canPropagateSelectedChildViewControllerTitle = false
-    for pane in SettingsPane.allCases {
-      let form = SettingsForm(
-        pane: pane, state: state, display: display,
-        showWelcome: { [weak self] in self?.showOnboarding(.welcome) }
-      ) { [weak self] in
-        self?.resizeForm()
-      }
-      let host = NSHostingController(rootView: form)
-      host.sizingOptions = []
-      let item = NSTabViewItem(viewController: host)
-      item.label = state.language.text(pane.label)
-      item.image = NSImage(systemSymbolName: pane.symbol, accessibilityDescription: nil)
-      tabs.addTabViewItem(item)
+    contentMinSize = NSSize(width: 680, height: 418)
+    titleVisibility = .hidden
+    titlebarAppearsTransparent = true
+    let form = SettingsForm(state: state, display: display) { [weak self] in
+      self?.showOnboarding(.welcome)
     }
-    contentViewController = tabs
-    toolbarStyle = .preference
-    toolbar?.allowsUserCustomization = false
-    resizeForm()
-    tabs.onSelect = { [weak self] pane in
-      guard let self else { return }
-      state.recording = false
-      state.pane = pane
-      refreshAccessVisibility()
-      refreshTitle()
-      resizeForm()
+    let host = NSHostingController(rootView: form)
+    host.sizingOptions = []
+    contentViewController = host
+    setContentSize(initialSize)
+    state.onPaneChange = { [weak self] in
+      self?.refreshAccessVisibility()
+      self?.refreshTitle()
     }
     refreshLanguage()
     collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .canJoinAllApplications]
@@ -358,9 +385,11 @@ final class Settings: NSWindow {
   }
 
   @objc private func refreshAccessVisibility() {
-    let generalVisible = state.pane == .general && isVisible && occlusionState.contains(.visible)
+    let permissionsVisible =
+      state.pane == .permissions && !state.matches.isEmpty
+      && isVisible && occlusionState.contains(.visible)
     let welcomeVisible = onboardingVisible && welcome?.occlusionState.contains(.visible) == true
-    state.access.setVisible(generalVisible || welcomeVisible)
+    state.access.setVisible(permissionsVisible || welcomeVisible)
   }
 
   private func observeVisibility(of window: NSWindow) {
@@ -371,14 +400,7 @@ final class Settings: NSWindow {
 
   func refreshLanguage() {
     state.language = display.language.resolved()
-    for pane in SettingsPane.allCases {
-      let label = state.language.text(pane.label)
-      tabs.tabViewItems[pane.rawValue].label = label
-      if let items = toolbar?.items, items.count == SettingsPane.allCases.count {
-        items[pane.rawValue].label = label
-      }
-    }
-    refreshTitle()
+    state.filterPanes(state.filter)
   }
 
   private func refreshTitle() {
@@ -396,15 +418,6 @@ final class Settings: NSWindow {
     state.apps = available.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
   }
 
-  private func resizeForm() {
-    let size = NSSize(width: Self.paneWidth, height: state.contentHeight)
-    var next = frameRect(forContentRect: NSRect(origin: .zero, size: size))
-    guard next.size != frame.size else { return }
-    next.origin = NSPoint(x: frame.minX, y: frame.maxY - next.height)
-    if let screen { next = constrainFrameRect(next, to: screen) }
-    setFrame(next, display: true)
-  }
-
   static func centeredOrigin(for size: NSSize, in area: NSRect) -> NSPoint {
     NSPoint(
       x: (area.midX - size.width / 2).rounded(),
@@ -415,18 +428,18 @@ final class Settings: NSWindow {
     dismissOnboarding()
     if isVisible && !isOnActiveSpace { orderOut(nil) }
     let opening = !isVisible
+    state.filter = ""
     refreshLanguage()
     updateApps(apps)
     if let selected {
       state.query = state.preferences.displayName(for: selected)
-      tabs.selectedTabViewItemIndex = SettingsPane.applications.rawValue
+      state.pane = .applications
     } else if opening {
       state.query = ""
     }
     syncLogin()
     state.syncMenuIcon()
     finishRecording()
-    resizeForm()
     if let target {
       setFrameOrigin(Self.centeredOrigin(for: frame.size, in: target.visibleFrame))
     }

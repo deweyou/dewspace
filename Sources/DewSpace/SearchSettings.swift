@@ -48,7 +48,8 @@ struct SearchSettings: View {
               appSection("Imported apps", apps: added, imported: true)
             }
             if !other.isEmpty {
-              appSection("Applications", apps: other, imported: false)
+              let title: LocalizedStringKey? = added.isEmpty && missing.isEmpty ? nil : "Applications"
+              appSection(title, apps: other, imported: false)
             }
           }
         }
@@ -82,7 +83,7 @@ struct SearchSettings: View {
     }
   }
 
-  private func appSection(_ title: LocalizedStringKey, apps: [Application], imported: Bool)
+  private func appSection(_ title: LocalizedStringKey?, apps: [Application], imported: Bool)
     -> some View
   {
     Section {
@@ -101,7 +102,7 @@ struct SearchSettings: View {
       }
       .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
     } header: {
-      Text(title).font(.headline).padding(.leading, 10)
+      if let title { Text(title).font(.headline).padding(.leading, 10) }
     }
   }
 }

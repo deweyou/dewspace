@@ -1,5 +1,5 @@
 import Cocoa
-import LauncherCore
+@testable import LauncherCore
 import Testing
 
 @testable import DewSpace
@@ -68,33 +68,35 @@ import Testing
   #expect(origin.y + size.height == small.maxY)
 }
 
-@MainActor @Test func settingsPanesKeepToolbarInPlace() throws {
+@Test func sidebarGroupsAndSearchCoverSettings() {
+  let panes = SettingsPane.allCases
+  #expect(panes.filter { $0.group == .basics } == [.general, .appearance, .permissions])
+  #expect(
+    panes.filter { $0.group == .features } == [.applications, .commands, .webSearch, .translation])
+  #expect(panes.filter { $0.group == .information } == [.about])
+  #expect(SettingsPane.matching("  ", language: .english) == panes)
+  #expect(SettingsPane.matching(" browser ", language: .chinese) == [.webSearch])
+  #expect(SettingsPane.matching("aliases", language: .english) == [.applications, .commands])
+  #expect(SettingsPane.matching("accessibility", language: .english) == [.permissions])
+  #expect(SettingsPane.matching("updates", language: .english) == [.about])
+  #expect(SettingsPane.matching("not-a-setting", language: .english).isEmpty)
+}
+
+@MainActor @Test func settingsStartInGeneralAndCanResize() {
   _ = NSApplication.shared
   let status = NSStatusBar.system.statusItem(withLength: 0)
   defer { NSStatusBar.system.removeStatusItem(status) }
   let window = Settings(
     shortcut: GlobalShortcut {}, preferences: SearchPreferences(), status: status,
     display: DisplayPreferences())
-  let tabs = try #require(window.contentViewController as? NSTabViewController)
-  let language = AppLanguage.system.resolved()
-  let expected = ["General", "Applications", "Commands", "Web Search", "Translation"]
-    .map { language.text($0) }
-  #expect(tabs.tabViewItems.map(\.label) == expected)
-  #expect(tabs.tabStyle == .toolbar)
-  window.center()
-  let top = window.frame.maxY
-  let width = window.frame.width
-  let generalHeight = window.frame.height
-  tabs.selectedTabViewItemIndex = 1
-  let applicationsHeight = window.frame.height
-  for index in [2, 3, 4, 0] {
-    tabs.selectedTabViewItemIndex = index
-    if index == 0 {
-      #expect(window.frame.height == generalHeight)
-    } else {
-      #expect(window.frame.height < applicationsHeight)
-    }
-    #expect(window.frame.width == width)
-    #expect(abs(window.frame.maxY - top) <= 1)
-  }
+  #expect(window.selectedPane == .general)
+  #expect(window.styleMask.contains(.resizable))
+  #expect(window.frame.width > window.contentMinSize.width)
+  #expect(window.frame.height > window.contentMinSize.height)
+  let size = window.frame.size
+  let app = Application(url: URL(fileURLWithPath: "/Applications/Example.app"), name: "Example")
+  defer { window.close() }
+  window.show(apps: [app], selected: app, on: nil)
+  #expect(window.selectedPane == .applications)
+  #expect(window.frame.size == size)
 }

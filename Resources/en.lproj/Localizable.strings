@@ -116,3 +116,9 @@
 "Selected text" = "Selected text";
 "Web Search" = "Web Search";
 "DewSpace opens links and search results in this browser." = "DewSpace opens links and search results in this browser.";
+"Features" = "Features";
+"About" = "About";
+"Permissions" = "Permissions";
+"Search settings" = "Search settings";
+"Version" = "Version";
+"Accessibility lets DewSpace read selected text only when you use the launcher shortcut." = "Accessibility lets DewSpace read selected text only when you use the launcher shortcut.";

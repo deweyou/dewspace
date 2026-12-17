@@ -116,3 +116,9 @@
 "Selected text" = "带入选中文字";
 "Web Search" = "网页搜索";
 "DewSpace opens links and search results in this browser." = "DewSpace 会用这个浏览器打开网址和搜索结果。";
+"Features" = "功能";
+"About" = "关于";
+"Permissions" = "权限";
+"Search settings" = "搜索设置";
+"Version" = "版本";
+"Accessibility lets DewSpace read selected text only when you use the launcher shortcut." = "授权辅助功能后，DewSpace 仅在你按快捷键唤起时读取选中的文字。";
