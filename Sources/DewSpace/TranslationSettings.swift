@@ -40,9 +40,8 @@ struct TranslationSettings: View {
       Section {
         LabeledContent("Apple Offline Translation") {
           Link("Manage languages ↗", destination: TranslationSettings.manageURL)
+            .help("Download or remove offline languages in System Settings.")
         }
-      } footer: {
-        Text("Download or remove offline languages in System Settings.")
       }
     }
     .onChange(of: preferences) { preferences.save() }

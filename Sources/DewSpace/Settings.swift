@@ -100,37 +100,6 @@ private final class SettingsState {
   }
 }
 
-private struct ShortcutHint: View {
-  let state: SettingsState
-  var welcome = false
-
-  var body: some View {
-    Group {
-      if state.recording {
-        Text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
-      } else if let issue = state.shortcutIssue {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-          Image(
-            systemName: issue.isWarning
-              ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill"
-          )
-          .foregroundStyle(issue.isWarning ? Color.orange : Color.red)
-          .accessibilityHidden(true)
-          Text(verbatim: issue.message(in: state.language))
-            .foregroundStyle(issue.isWarning ? Color.primary : Color.red)
-        }
-      } else if state.current == nil {
-        Text("Shortcut unavailable. Choose another.").foregroundStyle(.red)
-      } else if welcome {
-        Text("Click the keys to change your shortcut.")
-      }
-    }
-    .font(.callout)
-    .foregroundStyle(.secondary)
-    .fixedSize(horizontal: false, vertical: true)
-  }
-}
-
 private struct ShortcutControls: View {
   let state: SettingsState
   @State private var hovering = false
@@ -140,6 +109,15 @@ private struct ShortcutControls: View {
     return false
   }
 
+  private var helpText: String {
+    if state.recording {
+      return state.language.text("Use ⌘, ⌥ or ⌃ with a letter, digit or Space. Esc cancels.")
+    }
+    if let issue = state.shortcutIssue { return issue.message(in: state.language) }
+    return state.language.text(
+      state.current == nil ? "Shortcut unavailable. Choose another." : "Click to record a shortcut")
+  }
+
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
     HStack(spacing: 0) {
@@ -147,7 +125,16 @@ private struct ShortcutControls: View {
         state.refreshShortcutIssue()
         state.recording.toggle()
       } label: {
-        Group {
+        HStack(spacing: 6) {
+          if !state.recording, let issue = state.shortcutIssue {
+            Image(
+              systemName: issue.isWarning
+                ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill"
+            )
+            .font(.system(size: 11))
+            .foregroundStyle(issue.isWarning ? Color.orange : Color.red)
+            .accessibilityHidden(true)
+          }
           if let current = state.current, !state.recording {
             Text(verbatim: current.displayLabel)
               .font(.system(size: 14, weight: .medium))
@@ -161,7 +148,8 @@ private struct ShortcutControls: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
       }
-      .help(state.recording ? "Cancel" : "Click to record a shortcut")
+      .help(Text(verbatim: helpText))
+      .accessibilityHint(Text(verbatim: helpText))
       .onHover { hovering = $0 }
       if state.recording || canReset {
         Divider().frame(height: 16)
@@ -273,10 +261,6 @@ private struct SettingsForm: View {
             LabeledContent("Use selected text on shortcut") {
               AccessibilityAccess(status: state.access)
             }
-          } footer: {
-            Text(
-              "Accessibility lets DewSpace read selected text only when you use the launcher shortcut."
-            )
           }
         }
       case .about:
@@ -303,18 +287,15 @@ private struct SettingsForm: View {
   private var general: some View {
     Form {
       Section {
-        VStack(alignment: .leading, spacing: 4) {
-          LabeledContent {
-            ShortcutControls(state: state)
-          } label: {
-            HStack(spacing: 10) {
-              DewSpaceMark(size: 24, active: true, presentation: state.presentation)
-                .frame(width: 24, height: 44)
-                .frame(height: 40)
-              Text("Launcher shortcut").fontWeight(.semibold)
-            }
+        LabeledContent {
+          ShortcutControls(state: state)
+        } label: {
+          HStack(spacing: 10) {
+            DewSpaceMark(size: 24, active: true, presentation: state.presentation)
+              .frame(width: 24, height: 44)
+              .frame(height: 40)
+            Text("Launcher shortcut").fontWeight(.semibold)
           }
-          ShortcutHint(state: state)
         }
         .padding(.horizontal, 8)
         Toggle(isOn: Binding(get: { state.loginEnabled }, set: { state.toggleLogin($0) })) {
@@ -325,12 +306,11 @@ private struct SettingsForm: View {
           Text("Show menu bar icon")
         }
         .disabled(state.current == nil)
+        .help("Type / in the launcher and choose Open Settings.")
         .padding(.horizontal, 8)
       } footer: {
         if state.loginFailed {
           Text("Couldn’t change the login setting.").foregroundStyle(.red)
-        } else if !state.menuVisible {
-          Text("Type / in the launcher and choose Open Settings.")
         }
       }
     }
@@ -617,10 +597,6 @@ private struct WelcomeView: View {
           .frame(width: 64, height: 64)
         Text(page == .welcome ? "Welcome to DewSpace" : "New permissions")
           .font(.system(size: 25, weight: .semibold))
-        if page == .welcome {
-          Text("Launch apps, translate text and search the web from one place.")
-            .foregroundStyle(.secondary)
-        }
       }
       VStack(alignment: .leading, spacing: 15) {
         if page == .welcome {
@@ -629,8 +605,6 @@ private struct WelcomeView: View {
             Spacer()
             ShortcutControls(state: state)
           }
-          ShortcutHint(state: state, welcome: true)
-            .frame(minHeight: 18, alignment: .leading)
           Divider()
         }
         if page.includes(.accessibility) {
@@ -639,11 +613,6 @@ private struct WelcomeView: View {
             Spacer()
             AccessibilityAccess(status: state.access)
           }
-          Text(
-            "With Accessibility access, the shortcut brings selected text into the search field. You can also allow access later in Settings."
-          )
-          .font(.callout).foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
         }
       }
       .padding(18)

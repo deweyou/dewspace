@@ -84,5 +84,6 @@ struct AccessibilityAccess: View {
         }
       }
     }
+    .help("Accessibility lets DewSpace read selected text only when you use the launcher shortcut.")
   }
 }

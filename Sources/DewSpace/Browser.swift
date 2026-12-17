@@ -73,13 +73,12 @@ struct BrowserSettings: View {
           Text(verbatim: browser.name).tag(browser.id)
         }
       }
+      .help("DewSpace opens links and search results in this browser.")
       Picker("Search engine", selection: $engine) {
         ForEach(SearchEngine.allCases, id: \.self) { engine in
           Text(verbatim: engine.rawValue).tag(engine)
         }
       }
-    } footer: {
-      Text("DewSpace opens links and search results in this browser.")
     }
     .padding(.horizontal, 8)
     .onAppear { browsers = Browser.installed() }
