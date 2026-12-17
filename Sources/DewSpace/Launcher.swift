@@ -358,6 +358,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       if isVisible && !matches.isEmpty { render() }
     }
     monitor.onApplications = { [weak self] in self?.updateApplications($0) }
+    preferences.onImportsChanged = { [weak monitor] urls in monitor?.importedURLs = urls }
+    monitor.importedURLs = preferences.importedURLs
     monitor.refreshIfNeeded()
   }
 

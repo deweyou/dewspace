@@ -161,7 +161,9 @@ private struct SettingsForm: View {
       switch pane {
       case .general: general
       case .search:
-        SearchSettings(apps: state.apps, preferences: state.preferences, query: $state.query)
+        SearchSettings(
+          apps: state.apps, preferences: state.preferences, language: state.language,
+          query: $state.query)
       case .commands:
         SlashCommandEditor(language: state.language)
       case .translation:
@@ -399,7 +401,12 @@ final class Settings: NSWindow {
   }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if !recording, let editor = firstResponder as? NSTextView,
+    if !recording && Self.handleEditingShortcut(event, in: self) { return true }
+    return super.performKeyEquivalent(with: event)
+  }
+
+  static func handleEditingShortcut(_ event: NSEvent, in window: NSWindow) -> Bool {
+    if let editor = window.firstResponder as? NSTextView,
       event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command
     {
       switch event.charactersIgnoringModifiers {
@@ -418,7 +425,7 @@ final class Settings: NSWindow {
       default: break
       }
     }
-    return super.performKeyEquivalent(with: event)
+    return false
   }
 
   override func sendEvent(_ event: NSEvent) {

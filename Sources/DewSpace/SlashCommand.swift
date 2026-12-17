@@ -59,18 +59,17 @@ struct SlashNames: Equatable {
     names[command.rawValue] ?? command.defaultNames
   }
 
-  var fields: [SlashCommand: String] {
+  var fields: [SlashCommand: [String]] {
     Dictionary(
-      uniqueKeysWithValues: SlashCommand.allCases.map { ($0, self[$0].joined(separator: ", ")) })
+      uniqueKeysWithValues: SlashCommand.allCases.map { ($0, self[$0]) })
   }
 
-  func editing(_ fields: [SlashCommand: String]) throws -> Self {
+  func editing(_ fields: [SlashCommand: [String]]) throws -> Self {
     var updated = Self()
     var used = Set<String>()
     for command in SlashCommand.allCases {
       var aliases = [String]()
-      for part in (fields[command] ?? "").components(separatedBy: CharacterSet(charactersIn: ",，"))
-      {
+      for part in fields[command] ?? [] {
         let value = part.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if value.isEmpty { continue }
         let word = value.hasPrefix("/") ? String(value.dropFirst()) : value

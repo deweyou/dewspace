@@ -13,6 +13,11 @@ final class ApplicationMonitor {
   var onRunningPaths: ((Set<String>) -> Void)?
 
   private let roots: [URL]
+  var importedURLs: [URL] = [] {
+    didSet {
+      if oldValue != importedURLs { refresh() }
+    }
+  }
 
   init(roots: [URL] = Application.roots) {
     self.roots = roots
@@ -84,7 +89,7 @@ final class ApplicationMonitor {
       return
     }
     lastScan = Date()
-    let extra = runningURLs
+    let extra = runningURLs + importedURLs
     let roots = self.roots
     scan = Task {
       let apps = await Task.detached(priority: .utility) {

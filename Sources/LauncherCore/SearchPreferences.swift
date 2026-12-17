@@ -1,7 +1,11 @@
 import Foundation
+import Observation
 
-@MainActor
+@MainActor @Observable
 public final class SearchPreferences {
+  private static let importKey = "importedApplicationPaths"
+  public private(set) var importedURLs: [URL]
+  @ObservationIgnored public var onImportsChanged: (([URL]) -> Void)?
   private let defaults: UserDefaults
   private var aliases: [String: [String]]
   private var aliasKeys: [String: [SearchKey]]
@@ -9,6 +13,9 @@ public final class SearchPreferences {
 
   public init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
+    importedURLs = (defaults.stringArray(forKey: Self.importKey) ?? []).map {
+      URL(filePath: $0, directoryHint: .isDirectory)
+    }
     let stored = defaults.dictionary(forKey: "applicationAliases") as? [String: [String]] ?? [:]
     aliases = stored
     aliasKeys = stored.mapValues { $0.map(SearchKey.init) }
@@ -19,11 +26,33 @@ public final class SearchPreferences {
     aliases[app.url.path] ?? []
   }
 
-  public func setAliases(_ text: String, for app: Application) {
+  public func addApplication(at url: URL) -> Application? {
+    guard let app = Application.scan([], extraURLs: [url]).first else { return nil }
+    if !importedURLs.contains(where: { $0.path == app.url.path }) {
+      importedURLs.insert(app.url, at: 0)
+      saveImports()
+    }
+    return app
+  }
+
+  public func removeImport(at url: URL) {
+    importedURLs.removeAll { $0.path == url.path }
+    saveImports()
+  }
+
+  private func saveImports() {
+    defaults.set(importedURLs.map(\.path), forKey: Self.importKey)
+    onImportsChanged?(importedURLs)
+  }
+
+  public static func normalizedAliases(_ values: [String]) -> [String] {
     var seen = Set<String>()
-    let names = text.split(whereSeparator: { ",，\n".contains($0) })
-      .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    return values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
       .filter { !$0.isEmpty && seen.insert(SearchKey.normalize($0)).inserted }
+  }
+
+  public func setAliases(_ values: [String], for app: Application) {
+    let names = Self.normalizedAliases(values)
     aliases[app.url.path] = names.isEmpty ? nil : names
     aliasKeys[app.url.path] = names.isEmpty ? nil : names.map(SearchKey.init)
     defaults.set(aliases, forKey: "applicationAliases")

@@ -83,7 +83,7 @@ import Testing
   var usage = SlashCommandUsage(defaults: defaults)
   usage.record(.translate)
   let original = SlashNames()
-  let custom = try original.editing([.settings: " /S ", .translate: "FY， /翻译, /search"])
+  let custom = try original.editing([.settings: [" /S "], .translate: ["FY", " /翻译", "/search"]])
   custom.save(to: defaults)
   let loaded = SlashNames.load(from: defaults)
   #expect(loaded == custom)
@@ -102,20 +102,22 @@ import Testing
 }
 
 @Test func deletedNamesDoNotExecuteAsPrefixes() throws {
-  let names = try SlashNames().editing([.settings: "settings", .translate: "translate"])
+  let names = try SlashNames().editing([.settings: ["settings"], .translate: ["translate"]])
   #expect(SlashCommand.matches("/setting", names: names) == [])
   #expect(SlashCommand.matches("/TR", names: names) == [])
   #expect(SlashCommand.matches("/tra", names: names) == [.translate])
   #expect(SlashCommand.translationInput("/tr hello", names: names) == nil)
   #expect(SlashCommand.translationInput("/translate hello", names: names) == "hello")
-  let reassigned = try names.editing([.settings: "tr", .translate: "translate"])
+  let reassigned = try names.editing([.settings: ["tr"], .translate: ["translate"]])
   #expect(SlashCommand.matches("/tr", names: reassigned) == [.settings])
 }
 
 @Test func invalidSlashNamesAreRejected() {
-  for value in [", ", "/", "//tr", "two words", "tr, /TR", "/SETTINGS"] {
+  for value in [
+    [], [" "], ["/"], ["//tr"], ["two words"], ["tr", "/TR"], ["tr,other"], ["/SETTINGS"],
+  ] {
     #expect(throws: SlashNames.ValidationError.self) {
-      try SlashNames().editing([.settings: "settings", .translate: value])
+      try SlashNames().editing([.settings: ["settings"], .translate: value])
     }
   }
 }
