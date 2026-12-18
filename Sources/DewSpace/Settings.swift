@@ -339,6 +339,7 @@ private struct SettingsForm: View {
         }
         .padding(.horizontal, 8)
       }
+      CurrencySettings(language: state.language)
     }
   }
 }

@@ -43,6 +43,7 @@ private final class GlassTint: NSView {
 }
 
 private enum LauncherMatch: Identifiable {
+  case currency(CurrencyQuery, ExchangeRates.Quote?, failed: Bool)
   case calculation(String, detail: String? = nil)
   case app(Application)
   case command(SlashCommand)
@@ -50,7 +51,8 @@ private enum LauncherMatch: Identifiable {
 
   func help(in language: AppLanguage) -> String {
     switch self {
-    case .calculation: language.text("Copy result")
+    case .currency(_, nil, let failed): language.text(failed ? "Retry" : "Loading exchange rates…")
+    case .currency, .calculation: language.text("Copy result")
     case .suggestion(let action): action.title(in: language).full
     case .app(let app): app.url.path
     case .command(let command): command.title(in: language)
@@ -63,12 +65,15 @@ private enum LauncherMatch: Identifiable {
   }
 
   var rowHeight: CGFloat {
-    if case .calculation = self { return Layout.calculationHeight }
-    return Layout.rowHeight
+    switch self {
+    case .calculation, .currency: Layout.calculationHeight
+    default: Layout.rowHeight
+    }
   }
 
   var id: String {
     switch self {
+    case .currency: "currency"
     case .calculation: "calculation"
     case .app(let app): app.url.path
     case .command(let command): command.rawValue
@@ -93,6 +98,18 @@ private struct Matches: View {
   let open: (LauncherMatch) -> Void
   @State private var hovered: String?
 
+  private func resultText(_ value: String, detail: String?) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: value)
+        .font(.system(size: detail == nil ? 32 : 23, weight: .medium)).monospacedDigit()
+        .lineLimit(1).minimumScaleFactor(0.5).truncationMode(.middle)
+      if let detail {
+        Text(verbatim: detail).font(.system(size: 12)).foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+    }
+  }
+
   private func row(_ index: Int) -> some View {
     let item = items[index]
     let selected = index == selection
@@ -101,19 +118,22 @@ private struct Matches: View {
     } label: {
       HStack(spacing: 13) {
         switch item {
+        case .currency(_, let quote, let failed):
+          Image(systemName: "equal")
+            .font(.system(size: 23, weight: .medium))
+            .foregroundStyle(.secondary).frame(width: 34, height: 34)
+          if let quote {
+            let source = failed ? language.text("Cached") : "Frankfurter"
+            resultText(quote.value, detail: "\(quote.rate) · \(quote.date) · \(source)")
+          } else {
+            Text(language.text(failed ? "Exchange rate unavailable" : "Loading exchange rates…"))
+              .font(.system(size: 16))
+          }
         case .calculation(let value, let detail):
           Image(systemName: detail == nil ? "equal" : "clock")
             .font(.system(size: 23, weight: .medium))
             .foregroundStyle(.secondary).frame(width: 34, height: 34)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: value)
-              .font(.system(size: detail == nil ? 32 : 23, weight: .medium)).monospacedDigit()
-              .lineLimit(1).minimumScaleFactor(0.5).truncationMode(.middle)
-            if let detail {
-              Text(verbatim: detail).font(.system(size: 12)).foregroundStyle(.secondary)
-                .lineLimit(1)
-            }
-          }
+          resultText(value, detail: detail)
         case .command(let command):
           // The overlapping translation bubbles are wider and heavier than the gear.
           Image(systemName: command.symbol)
@@ -158,10 +178,16 @@ private struct Matches: View {
         if showNumbers && index < 9 {
           Text("⌘\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
         } else if selected {
-          if case .calculation = item {
-            Text(language.text("Copy result")).fixedSize().foregroundStyle(.secondary)
+          if case .currency(_, nil, false) = item {
+            ProgressView().controlSize(.small)
+          } else {
+            switch item {
+            case .calculation, .currency:
+              Text(item.help(in: language)).fixedSize().foregroundStyle(.secondary)
+            default: EmptyView()
+            }
+            Image(systemName: "return").foregroundStyle(.secondary)
           }
-          Image(systemName: "return").foregroundStyle(.secondary)
         }
       }
       .padding(.horizontal, 14).frame(height: item.rowHeight)
@@ -281,6 +307,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   let field = NSTextField()
   private let translate: (TranslationQuery) async throws -> TranslationState
   private let pasteboard: NSPasteboard
+  private let rates: ExchangeRates
+  private(set) var rateTask: Task<Void, Never>?
   private let speech = TranslationSpeech()
   private lazy var originalButton = NSHostingView(rootView: makeSpeechButton(.original))
   private var translating = false
@@ -355,12 +383,14 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
 
   init(
     pasteboard: NSPasteboard = .general,
+    rates: ExchangeRates = ExchangeRates(),
     commandUsage: SlashCommandUsage = SlashCommandUsage(),
     translate: @escaping (TranslationQuery) async throws -> TranslationState = {
       try await Translator.translate($0)
     }
   ) {
     self.commandUsage = commandUsage
+    self.rates = rates
     self.pasteboard = pasteboard
     self.translate = translate
     super.init(
@@ -730,11 +760,35 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     {
       return [.calculation(value), .suggestion(.search(query, engine))]
     }
+    let home = Currency.home(override: UserDefaults.standard.string(forKey: Currency.key) ?? "")
+    if let conversion = CurrencyQuery.parse(query, home: home) {
+      if rates.needsRefresh() { refreshRates() }
+      return [currencyMatch(conversion), .suggestion(.search(query, engine))]
+    }
     let actions = QuerySuggestion.matches(query, engine: engine)
     let applications = preferences.search(query, in: apps).map(LauncherMatch.app)
     let suggestions = actions.map(LauncherMatch.suggestion)
     if case .open = actions.first { return suggestions + applications }
     return applications + suggestions
+  }
+
+  private func currencyMatch(_ query: CurrencyQuery) -> LauncherMatch {
+    let quote = rates.quote(query)
+    let failed = quote == nil ? rateTask == nil : rates.failed
+    return .currency(query, quote, failed: failed)
+  }
+
+  private func refreshRates(force: Bool = false) {
+    guard rateTask == nil else { return }
+    rateTask = Task { [weak self, rates] in
+      await rates.refresh(force: force)
+      guard let self else { return }
+      rateTask = nil
+      // A single download serves the latest amount, even if the query changed mid-request.
+      guard case .currency(let query, _, _) = matches.first else { return }
+      matches[0] = currencyMatch(query)
+      if isVisible { render() }
+    }
   }
 
   private func displayResults(for query: String) {
@@ -900,6 +954,16 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
 
   private func execute(_ item: LauncherMatch) {
     switch item {
+    case .currency(let query, nil, let failed):
+      guard failed, case .currency(let current, nil, true) = matches.first, current == query
+      else { return }
+      refreshRates(force: true)
+      matches[0] = currencyMatch(query)
+      render()
+    case .currency(_, let quote?, _):
+      pasteboard.clearContents()
+      pasteboard.setString(quote.value, forType: .string)
+      orderOut(nil)
     case .calculation(let value, _):
       pasteboard.clearContents()
       pasteboard.setString(value, forType: .string)

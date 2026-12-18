@@ -122,3 +122,10 @@
 "Accessibility lets DewSpace read selected text only when you use the launcher shortcut." = "Accessibility lets DewSpace read selected text only when you use the launcher shortcut.";
 "%@ is already in use. Choose another shortcut." = "%@ is already in use. Choose another shortcut.";
 "%@ may conflict with a macOS shortcut. You can keep it or choose another." = "%@ may conflict with a macOS shortcut. You can keep it or choose another.";
+
+"Home currency" = "Home currency";
+"Exchange rates" = "Exchange rates";
+"Exchange rates from Frankfurter are for reference only." = "Exchange rates from Frankfurter are for reference only.";
+"Loading exchange rates…" = "Loading exchange rates…";
+"Exchange rate unavailable" = "Exchange rate unavailable";
+"Cached" = "Cached";
