@@ -32,7 +32,7 @@ watch([selected, motionAllowed, hovered, hidden], (_, __, onCleanup) => {
   if (!motionAllowed.value || hovered.value || hidden.value) return;
   const timer = window.setTimeout(() => {
     selected.value = (selected.value + 1) % previews.length;
-  }, 5000);
+  }, 4000);
   onCleanup(() => window.clearTimeout(timer));
 });
 const switcher = useTemplateRef<HTMLDivElement>("switcher");
@@ -49,7 +49,7 @@ watch(selected, (next, previous) => {
   target.animate([
     { transform: `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})` },
     { transform: "none" },
-  ], { duration: 360, easing: "cubic-bezier(.22, 1, .36, 1)" });
+  ], { duration: 600, easing: "cubic-bezier(.22, 1, .36, 1)" });
 });
 const menu = ref<HTMLDivElement>();
 </script>

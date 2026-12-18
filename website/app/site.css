@@ -134,13 +134,13 @@ small { display: block; color: var(--muted); font-size: .8rem; margin-top: 14px;
 .launcher[aria-hidden="true"] { visibility: hidden; opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .launcher {
-    transition: opacity .24s ease-out .08s, transform .36s cubic-bezier(.22, 1, .36, 1) .04s, visibility 0s;
+    transition: opacity .42s ease-out .1s, transform .54s cubic-bezier(.22, 1, .36, 1) .06s, visibility 0s;
   }
   .launcher[aria-hidden="true"] {
     transform: translateY(9px) scale(.985);
-    transition: opacity .16s ease-in, transform .2s ease-in, visibility 0s .16s;
+    transition: opacity .24s ease-in, transform .3s ease-in, visibility 0s .24s;
   }
-  label input + span { transition: color .24s ease; }
+  label input + span { transition: color .4s ease; }
 }
 .launcher { grid-area: 1 / 1; filter: drop-shadow(0 10px 22px #17235316) drop-shadow(0 1px 2px #293b7720); }
 /* Preserve the native gap between the 60pt search field and results. */
