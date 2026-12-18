@@ -124,7 +124,7 @@ struct TranslationView: View {
         case .translated:
           HStack(alignment: .top, spacing: 12) {
             result
-            speechButton.padding(.trailing, -6).offset(y: -3)
+            expandButton.padding(.trailing, -6).offset(y: -3)
           }
           .padding(Self.resultInsets)
           Divider()
@@ -141,6 +141,20 @@ struct TranslationView: View {
     }
   }
 
+  private var expandButton: some View {
+    Button(action: toggleComparison) {
+      Image(systemName: "arrow.up.left.and.arrow.down.right")
+        .font(.system(size: 16, weight: .medium))
+        .frame(width: 32, height: 32)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(Color.secondary)
+    .focusable(false)
+    .accessibilityLabel(language.text("Compare texts"))
+    .help(language.text("Compare texts") + "  ⌘E")
+  }
+
   private var compactToolbar: some View {
     HStack(spacing: 12) {
       HStack(spacing: 6) {
@@ -152,15 +166,7 @@ struct TranslationView: View {
         provider.font(.system(size: 12)).lineLimit(1)
       }
       Spacer(minLength: 4)
-      Button(action: toggleComparison) {
-        Image(systemName: "rectangle.split.2x1")
-          .font(.system(size: 16, weight: .medium))
-          .frame(width: 32, height: 32)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(language.text("Compare texts"))
-      .help(language.text("Compare texts") + "  ⌘E")
+      if state.output == nil { expandButton }
       action
     }
     .font(.system(size: 13)).foregroundStyle(.secondary)
@@ -211,7 +217,8 @@ struct TranslationView: View {
           Image(systemName: "return")
         }
       }
-      .buttonStyle(.plain).foregroundStyle(.primary)
+      .buttonStyle(.plain)
+      .foregroundStyle(editor == nil && state.output != nil ? Color.secondary : Color.primary)
       .disabled(query.text.isEmpty)
     }
   }
