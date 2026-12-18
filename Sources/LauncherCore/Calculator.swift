@@ -134,6 +134,24 @@ public enum Calculator {
       return Decimal(string: String(format: "%.15g", result))
     }
 
+    // Foundation can wrap the exponent before reporting Decimal underflow.
+    private func product(_ lhs: Decimal, _ rhs: Decimal) -> Decimal? {
+      guard !lhs.isNaN, !rhs.isNaN else { return nil }
+      if lhs == 0 || rhs == 0 { return 0 }
+      guard lhs.exponent + rhs.exponent >= -128 else { return nil }
+      let result = lhs * rhs
+      return result.isNaN ? nil : result
+    }
+
+    private func power(_ base: Decimal, _ exponent: Int) -> Decimal? {
+      if exponent == 0 { return 1 }
+      if exponent == 1 { return base }
+      guard let half = power(base, exponent / 2), let square = product(half, half) else {
+        return nil
+      }
+      return exponent.isMultiple(of: 2) ? square : product(square, base)
+    }
+
     mutating func expression(
       minimumPrecedence: Int = 0, depth: Int = 0, percentageBase: Decimal? = nil
     ) -> Decimal? {
@@ -145,7 +163,8 @@ public enum Calculator {
           left = root
         } else {
           guard let percent = number(), take("%") else { return nil }
-          left *= percent / 100
+          guard let amount = product(left, percent / 100) else { return nil }
+          left = amount
         }
         hasOperation = true
       }
@@ -155,7 +174,8 @@ public enum Calculator {
         hasOperation = true
       }
       if take("°") {
-        left = left / 180 * .pi
+        guard let radians = product(left / 180, .pi) else { return nil }
+        left = radians
         hasOperation = true
       } else if take("%") {
         left /= 100
@@ -163,10 +183,12 @@ public enum Calculator {
         input = input.drop(while: \.isWhitespace)
         if take("of") {
           guard let base = expression(minimumPrecedence: 3, depth: depth + 1) else { return nil }
-          left *= base
+          guard let amount = product(left, base) else { return nil }
+          left = amount
         } else if let percentageBase, input.first.map({ "+-)=".contains($0) }) ?? true {
           // A standalone percentage following + or - is relative to the previous value.
-          left *= percentageBase
+          guard let amount = product(left, percentageBase) else { return nil }
+          left = amount
         }
       }
 
@@ -192,7 +214,9 @@ public enum Calculator {
         switch op {
         case "+": left += right
         case "-": left -= right
-        case "*": left *= right
+        case "*":
+          guard let result = product(left, right) else { return nil }
+          left = result
         case "/":
           guard right != 0 else { return nil }
           left /= right
@@ -203,9 +227,8 @@ public enum Calculator {
           guard abs(right) <= 1024 else { return nil }
           let exponent = NSDecimalNumber(decimal: right).intValue
           guard Decimal(exponent) == right, left != 0 || exponent > 0 else { return nil }
-          let power = pow(left, abs(exponent))
-          guard !power.isNaN, power != 0 || left == 0 else { return nil }
-          left = exponent < 0 ? 1 / power : power
+          guard let result = power(left, abs(exponent)) else { return nil }
+          left = exponent < 0 ? 1 / result : result
         default: return nil
         }
         guard !left.isNaN else { return nil }
