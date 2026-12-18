@@ -1,5 +1,6 @@
 import Alamofire
 import AppKit
+import SwiftUI
 import Testing
 
 @testable import DewSpace
@@ -191,6 +192,68 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
   let exited = launcher.control(
     field, textView: editor, doCommandBy: #selector(NSResponder.deleteBackward(_:)))
   #expect(exited)
+}
+
+@MainActor @Test func translateButtonStaysBesideSpeechControlAsInputChanges() async throws {
+  _ = NSApplication.shared
+  let launcher = Launcher { query in .translated(query.text, provider: "Google") }
+  let field = launcher.field
+  func typeText(_ text: String) {
+    field.stringValue = text
+    launcher.controlTextDidChange(
+      Notification(name: NSControl.textDidChangeNotification, object: field))
+  }
+  typeText("/tr ")
+  let controls = try #require(field.superview?.subviews)
+  let button = try #require(controls.compactMap { $0 as? NSHostingView<TranslateButton> }.first)
+  let speech = try #require(controls.compactMap { $0 as? NSHostingView<SpeechButton> }.first)
+  #expect(button.isHidden)
+  typeText("早")
+  #expect(!button.isHidden)
+  let start = button.frame.minX
+  typeText("早上好")
+  #expect(button.frame.minX == start)
+  typeText(String(repeating: "早上好", count: 40))
+  #expect(button.frame.minX == start)
+  #expect(button.frame.minX > field.frame.maxX)
+  #expect(button.frame.maxX == speech.frame.minX - 8)
+  button.rootView.submit()
+  #expect(button.isHidden)
+  for _ in 0..<50 where launcher.translation == .loading {
+    try await Task.sleep(for: .milliseconds(5))
+  }
+  #expect(launcher.translation.output == field.stringValue)
+  #expect(button.isHidden)
+  typeText("早")
+  #expect(!button.isHidden)
+  #expect(button.frame.minX == start)
+}
+
+@MainActor @Test func compactTranslationResizesWithoutMovingTheInput() async throws {
+  _ = NSApplication.shared
+  let launcher = Launcher { query in
+    if query.text == "error" { return .failed }
+    return .translated(String(repeating: "你好。", count: query.text.count), provider: "Google")
+  }
+  let field = launcher.field
+  var heights: [CGFloat] = []
+  for input in ["/tr a", "error", String(repeating: "x", count: 200), "b"] {
+    field.stringValue = input
+    launcher.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+    let ready = launcher.frame
+    _ = launcher.control(
+      field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+    #expect(launcher.frame == ready)
+    for _ in 0..<50 where launcher.translation == .loading {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(launcher.frame.maxY == ready.maxY)
+    #expect(launcher.frame.height > ready.height)
+    heights.append(launcher.frame.height)
+  }
+  #expect(heights[0] < heights[2])
+  #expect(heights[2] == 310)
+  #expect(heights[3] == heights[0])
 }
 
 private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {

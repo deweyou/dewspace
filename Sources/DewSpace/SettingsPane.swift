@@ -46,7 +46,7 @@ enum SettingsPane: CaseIterable, Hashable {
     case .general:
       [
         "Launcher shortcut", "Launch at login", "Show menu bar icon",
-        "Interface language", "Appearance", "Light", "Dark", "System",
+        "Home currency", "Exchange rates", "Frankfurter", "Interface language", "Appearance", "Light", "Dark", "System",
       ]
     case .permissions: ["Allow Accessibility…", "Use selected text on shortcut"]
     case .applications: ["Search apps or aliases", "Add app", "Imported apps", "Display name"]

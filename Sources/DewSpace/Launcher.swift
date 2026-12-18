@@ -6,6 +6,8 @@ private enum Layout {
   static let panelRadius: CGFloat = 22
   static let resultInset: CGFloat = 8
   static let rowHeight: CGFloat = 48
+  static let calculationHeight: CGFloat = 68
+  static let dividerHeight: CGFloat = 9
 }
 
 private final class GlassTint: NSView {
@@ -41,25 +43,38 @@ private final class GlassTint: NSView {
 }
 
 private enum LauncherMatch: Identifiable {
+  case currency(CurrencyQuery, ExchangeRates.Quote?, failed: Bool)
+  case calculation(String, detail: String? = nil)
   case app(Application)
   case command(SlashCommand)
   case suggestion(QuerySuggestion)
 
   func help(in language: AppLanguage) -> String {
     switch self {
+    case .currency(_, nil, let failed): language.text(failed ? "Retry" : "Loading exchange rates…")
+    case .currency, .calculation: language.text("Copy result")
     case .suggestion(let action): action.title(in: language).full
     case .app(let app): app.url.path
     case .command(let command): command.title(in: language)
     }
   }
 
-  var isApp: Bool {
-    if case .app = self { return true }
+  var isSuggestion: Bool {
+    if case .suggestion = self { return true }
     return false
+  }
+
+  var rowHeight: CGFloat {
+    switch self {
+    case .calculation, .currency: Layout.calculationHeight
+    default: Layout.rowHeight
+    }
   }
 
   var id: String {
     switch self {
+    case .currency: "currency"
+    case .calculation: "calculation"
     case .app(let app): app.url.path
     case .command(let command): command.rawValue
     case .suggestion(.open): "suggestion.open"
@@ -72,6 +87,7 @@ private enum LauncherMatch: Identifiable {
 private struct Matches: View {
   let items: [LauncherMatch]
   let pinnedCount: Int
+  let dividerIndex: Int?
   let preferences: SearchPreferences
   let selection: Int
   let language: AppLanguage
@@ -82,6 +98,18 @@ private struct Matches: View {
   let open: (LauncherMatch) -> Void
   @State private var hovered: String?
 
+  private func resultText(_ value: String, detail: String?) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: value)
+        .font(.system(size: detail == nil ? 32 : 23, weight: .medium)).monospacedDigit()
+        .lineLimit(1).minimumScaleFactor(0.5).truncationMode(.middle)
+      if let detail {
+        Text(verbatim: detail).font(.system(size: 12)).foregroundStyle(.secondary)
+          .lineLimit(1)
+      }
+    }
+  }
+
   private func row(_ index: Int) -> some View {
     let item = items[index]
     let selected = index == selection
@@ -90,6 +118,22 @@ private struct Matches: View {
     } label: {
       HStack(spacing: 13) {
         switch item {
+        case .currency(_, let quote, let failed):
+          Image(systemName: "equal")
+            .font(.system(size: 23, weight: .medium))
+            .foregroundStyle(.secondary).frame(width: 34, height: 34)
+          if let quote {
+            let source = failed ? language.text("Cached") : "Frankfurter"
+            resultText(quote.value, detail: "\(quote.rate) · \(quote.date) · \(source)")
+          } else {
+            Text(language.text(failed ? "Exchange rate unavailable" : "Loading exchange rates…"))
+              .font(.system(size: 16))
+          }
+        case .calculation(let value, let detail):
+          Image(systemName: detail == nil ? "equal" : "clock")
+            .font(.system(size: 23, weight: .medium))
+            .foregroundStyle(.secondary).frame(width: 34, height: 34)
+          resultText(value, detail: detail)
         case .command(let command):
           // The overlapping translation bubbles are wider and heavier than the gear.
           Image(systemName: command.symbol)
@@ -134,10 +178,19 @@ private struct Matches: View {
         if showNumbers && index < 9 {
           Text("⌘\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
         } else if selected {
-          Image(systemName: "return").foregroundStyle(.secondary)
+          if case .currency(_, nil, false) = item {
+            ProgressView().controlSize(.small)
+          } else {
+            switch item {
+            case .calculation, .currency:
+              Text(item.help(in: language)).fixedSize().foregroundStyle(.secondary)
+            default: EmptyView()
+            }
+            Image(systemName: "return").foregroundStyle(.secondary)
+          }
         }
       }
-      .padding(.horizontal, 14).frame(height: Layout.rowHeight)
+      .padding(.horizontal, 14).frame(height: item.rowHeight)
       .background(
         .primary.opacity(selected ? 0.13 : hovered == item.id ? 0.06 : 0),
         in: RoundedRectangle(cornerRadius: Layout.panelRadius - Layout.resultInset)
@@ -145,12 +198,13 @@ private struct Matches: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain).focusable(false).help(item.help(in: language))
+    .onHover { inside in hovered = inside ? item.id : nil }
+    .padding(.top, index == dividerIndex ? Layout.dividerHeight : 0)
     .overlay(alignment: .top) {
-      if index > 0 && items[index - 1].isApp != item.isApp {
-        Divider().padding(.horizontal, 14)
+      if index == dividerIndex {
+        Divider().padding(.horizontal, 14).frame(height: Layout.dividerHeight)
       }
     }
-    .onHover { inside in hovered = inside ? item.id : nil }
   }
 
   var body: some View {
@@ -253,7 +307,14 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   let field = NSTextField()
   private let translate: (TranslationQuery) async throws -> TranslationState
   private let pasteboard: NSPasteboard
+  private let rates: ExchangeRates
+  private(set) var rateTask: Task<Void, Never>?
   private let speech = TranslationSpeech()
+  private lazy var translateButton = NSHostingView(
+    rootView: TranslateButton(language: language) { [weak self] in
+      guard let self, translation == .ready, inputEditor?.hasMarkedText() != true else { return }
+      submitTranslation()
+    })
   private lazy var originalButton = NSHostingView(rootView: makeSpeechButton(.original))
   private var translating = false
   private var translationPreferences = TranslationPreferences.load()
@@ -277,7 +338,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     editor.isRichText = false
     editor.allowsUndo = true
     editor.drawsBackground = false
-    editor.font = .systemFont(ofSize: 20)
+    editor.font = .systemFont(ofSize: TranslationView.comparisonFontSize)
     editor.textColor = .labelColor
     editor.textContainer?.lineFragmentPadding = 0
     editor.isVerticallyResizable = true
@@ -322,17 +383,19 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private var loaded = false
   private let monitor = ApplicationMonitor()
   private var top: CGFloat = 0
-  private var maxRows = 7
+  private var availableRowHeight = 7 * Layout.rowHeight
   private let header: CGFloat = 60
 
   init(
     pasteboard: NSPasteboard = .general,
+    rates: ExchangeRates = ExchangeRates(),
     commandUsage: SlashCommandUsage = SlashCommandUsage(),
     translate: @escaping (TranslationQuery) async throws -> TranslationState = {
       try await Translator.translate($0)
     }
   ) {
     self.commandUsage = commandUsage
+    self.rates = rates
     self.pasteboard = pasteboard
     self.translate = translate
     super.init(
@@ -389,6 +452,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     canvas.addSubview(field)
     badge.isHidden = true
     canvas.addSubview(badge)
+    translateButton.isHidden = true
+    canvas.addSubview(translateButton)
     originalButton.isHidden = true
     originalButton.autoresizingMask = [.minXMargin, .minYMargin]
     canvas.addSubview(originalButton)
@@ -417,6 +482,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   func setLanguage(_ newLanguage: AppLanguage) {
     guard language != newLanguage else { return }
     language = newLanguage
+    translateButton.rootView.language = newLanguage
     field.placeholderString = language.text("Search")
     updateFieldLayout()
     if isVisible { render() }
@@ -438,10 +504,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let area = screen.visibleFrame
     let width = min(640, area.width - 32)
     top = (area.maxY - area.height * 0.28).rounded()
-    maxRows = max(
-      1,
-      min(9, Int((top - area.minY - header - gap - 2 * Layout.resultInset - 16) / Layout.rowHeight))
-    )
+    availableRowHeight = top - area.minY - header - gap - 2 * Layout.resultInset - 16
     setFrame(
       NSRect(x: (area.midX - width / 2).rounded(), y: top - header, width: width, height: header),
       display: false)
@@ -588,10 +651,25 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let size = badge.fittingSize
     badge.frame = NSRect(
       x: 18, y: (header - size.height) / 2, width: size.width, height: size.height)
+    translateButton.isHidden = true
     let x = translating ? badge.frame.maxX + 10 : 64
     field.frame.size.width = canvas.bounds.width - x - (translating ? 58 : 28)
     field.frame.origin.x = x
     field.placeholderString = language.text(translating ? "Enter text to translate" : "Search")
+  }
+
+  private func layoutTranslateButton() {
+    let show = translation == .ready && !translationQuery.text.isEmpty
+      && inputEditor?.hasMarkedText() != true
+    let gap: CGFloat = 8
+    let size = translateButton.fittingSize
+    let x = originalButton.frame.minX - gap - size.width
+    let width = (show ? x : originalButton.frame.minX) - gap - field.frame.minX
+    if field.frame.width != width { field.frame.size.width = width }
+    translateButton.isHidden = !show
+    guard show else { return }
+    translateButton.frame = NSRect(
+      x: x, y: (header - size.height) / 2, width: size.width, height: size.height)
   }
 
   private func setTranslationMode(_ enabled: Bool, input: String = "") {
@@ -697,11 +775,43 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func searchResults(for query: String) -> [LauncherMatch] {
     let engine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SearchEngine.key) ?? "")
       ?? .google
+    if let time = TimeConversion().result(for: query) {
+      return [.calculation(time.value, detail: time.detail), .suggestion(.search(query, engine))]
+    }
+    if !TimeConversion.resemblesDate(query),
+      let value = UnitConversion.result(for: query) ?? Calculator.result(for: query)
+    {
+      return [.calculation(value), .suggestion(.search(query, engine))]
+    }
+    let home = Currency.home(override: UserDefaults.standard.string(forKey: Currency.key) ?? "")
+    if let conversion = CurrencyQuery.parse(query, home: home) {
+      if rates.needsRefresh() { refreshRates() }
+      return [currencyMatch(conversion), .suggestion(.search(query, engine))]
+    }
     let actions = QuerySuggestion.matches(query, engine: engine)
     let applications = preferences.search(query, in: apps).map(LauncherMatch.app)
     let suggestions = actions.map(LauncherMatch.suggestion)
     if case .open = actions.first { return suggestions + applications }
     return applications + suggestions
+  }
+
+  private func currencyMatch(_ query: CurrencyQuery) -> LauncherMatch {
+    let quote = rates.quote(query)
+    let failed = quote == nil ? rateTask == nil : rates.failed
+    return .currency(query, quote, failed: failed)
+  }
+
+  private func refreshRates(force: Bool = false) {
+    guard rateTask == nil else { return }
+    rateTask = Task { [weak self, rates] in
+      await rates.refresh(force: force)
+      guard let self else { return }
+      rateTask = nil
+      // A single download serves the latest amount, even if the query changed mid-request.
+      guard case .currency(let query, _, _) = matches.first else { return }
+      matches[0] = currencyMatch(query)
+      if isVisible { render() }
+    }
   }
 
   private func displayResults(for query: String) {
@@ -719,36 +829,45 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let bounds = (text as NSString).boundingRect(
       with: NSSize(width: max(1, width), height: 1000),
       options: [.usesLineFragmentOrigin, .usesFontLeading],
-      attributes: [.font: NSFont.systemFont(ofSize: 20)])
+      attributes: [.font: NSFont.systemFont(ofSize: comparing ? TranslationView.comparisonFontSize : 20)])
     return ceil(bounds.height)
   }
 
   private func render() {
     let empty = displayedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     originalButton.isHidden = !translating || empty
+    if translating && !comparing { layoutTranslateButton() }
+    let dividerIndex = matches.first.flatMap { first in
+      matches.firstIndex { $0.isSuggestion != first.isSuggestion }
+    }
+    let dividerHeight = dividerIndex == nil ? 0 : Layout.dividerHeight
+    let extraHeight = dividerHeight + (matches.first?.rowHeight ?? Layout.rowHeight) - Layout.rowHeight
+    let maxRows = max(1, min(9, Int((availableRowHeight - extraHeight) / Layout.rowHeight)))
     let height: CGFloat
     if comparing {
       let area = (screen ?? NSScreen.main)?.visibleFrame ?? frame
-      let width = min(960, area.width - 32)
+      let width = frame.width
       let column = width / 2 - 54
       let content = max(
         textHeight(displayedQuery, width: column),
         textHeight(translation.output ?? "", width: column))
-      height = min(420, max(220, top - area.minY - 20), max(220, content + 136))
+      height = min(420, max(240, top - area.minY - 20), max(240, content + 136))
       let target = NSRect(
-        x: (area.midX - width / 2).rounded(), y: top - height,
+        x: frame.minX, y: top - height,
         width: width, height: height)
       if frame != target { setFrame(target, display: false) }
     } else if translating {
       switch translation {
-      case .ready, .loading: height = 54
+      case .ready, .loading: height = TranslationView.toolbarHeight
       case .translated(let text, _):
-        height = min(240, max(102, textHeight(text, width: frame.width - 104) + 70))
+        height = TranslationView.compactHeight(
+          textHeight: textHeight(text, width: frame.width - 104))
       case .missingLanguages, .failed: height = 118
       }
     } else {
       height =
         CGFloat(max(1, min(matches.count, maxRows))) * Layout.rowHeight + 2 * Layout.resultInset
+        + extraHeight
     }
     if !comparing {
       let total = header + (empty ? 0 : gap + height)
@@ -801,13 +920,11 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     } else {
       message = matches.isEmpty ? language.text("No apps found") : nil
     }
-    let pinnedCount = matches.reversed().prefix {
-      if case .suggestion = $0 { return true }
-      return false
-    }.count
+    let pinnedCount = matches.reversed().prefix(while: \.isSuggestion).count
     let view = Matches(
       items: matches, pinnedCount: pinnedCount < maxRows ? pinnedCount : 0,
-      preferences: preferences, selection: selection, language: language,
+      dividerIndex: dividerIndex, preferences: preferences, selection: selection,
+      language: language,
       runningPaths: runningPaths,
       duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
     ) { [weak self] in
@@ -862,6 +979,20 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
 
   private func execute(_ item: LauncherMatch) {
     switch item {
+    case .currency(let query, nil, let failed):
+      guard failed, case .currency(let current, nil, true) = matches.first, current == query
+      else { return }
+      refreshRates(force: true)
+      matches[0] = currencyMatch(query)
+      render()
+    case .currency(_, let quote?, _):
+      pasteboard.clearContents()
+      pasteboard.setString(quote.value, forType: .string)
+      orderOut(nil)
+    case .calculation(let value, _):
+      pasteboard.clearContents()
+      pasteboard.setString(value, forType: .string)
+      orderOut(nil)
     case .suggestion(.open(let url, _)): openWebPage(url)
     case .suggestion(.search(let text, let engine)): openWebPage(engine.url(for: text))
     case .suggestion(.translate(let text)):
