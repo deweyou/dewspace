@@ -35,6 +35,22 @@ watch([selected, motionAllowed, hovered, hidden], (_, __, onCleanup) => {
   }, 5000);
   onCleanup(() => window.clearTimeout(timer));
 });
+const switcher = useTemplateRef<HTMLDivElement>("switcher");
+watch(selected, (next, previous) => {
+  if (!motionAllowed.value) return;
+  const lines = switcher.value?.querySelectorAll(".underline");
+  if (!lines) return;
+
+  // Measure the moving line before Vue updates the selection, even on rapid clicks.
+  const from = lines[previous].getBoundingClientRect();
+  const target = lines[next];
+  target.getAnimations().forEach(animation => animation.cancel());
+  const to = target.getBoundingClientRect();
+  target.animate([
+    { transform: `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})` },
+    { transform: "none" },
+  ], { duration: 360, easing: "cubic-bezier(.22, 1, .36, 1)" });
+});
 const menu = ref<HTMLDivElement>();
 </script>
 
@@ -71,10 +87,11 @@ const menu = ref<HTMLDivElement>();
             :src="`/images/${key}-${en ? 'en' : 'zh'}${suffix}.png`" :alt="alt">
         </div>
       </div>
-      <div class="switcher" role="group" :aria-label="t('选择示例', 'Choose a preview')">
+      <div ref="switcher" class="switcher" role="group" :aria-label="t('选择示例', 'Choose a preview')">
         <label v-for="([key, label], index) in previews" :key="key">
           <input v-model="selected" type="radio" name="preview" :value="index">
           <span>{{ label }}</span>
+          <span class="underline" aria-hidden="true"></span>
         </label>
       </div>
     </section>
