@@ -6,6 +6,7 @@ private enum Layout {
   static let panelRadius: CGFloat = 22
   static let resultInset: CGFloat = 8
   static let rowHeight: CGFloat = 48
+  static let calculationHeight: CGFloat = 68
   static let dividerHeight: CGFloat = 9
 }
 
@@ -42,25 +43,33 @@ private final class GlassTint: NSView {
 }
 
 private enum LauncherMatch: Identifiable {
+  case calculation(String)
   case app(Application)
   case command(SlashCommand)
   case suggestion(QuerySuggestion)
 
   func help(in language: AppLanguage) -> String {
     switch self {
+    case .calculation: language.text("Copy result")
     case .suggestion(let action): action.title(in: language).full
     case .app(let app): app.url.path
     case .command(let command): command.title(in: language)
     }
   }
 
-  var isApp: Bool {
-    if case .app = self { return true }
+  var isSuggestion: Bool {
+    if case .suggestion = self { return true }
     return false
+  }
+
+  var rowHeight: CGFloat {
+    if case .calculation = self { return Layout.calculationHeight }
+    return Layout.rowHeight
   }
 
   var id: String {
     switch self {
+    case .calculation: "calculation"
     case .app(let app): app.url.path
     case .command(let command): command.rawValue
     case .suggestion(.open): "suggestion.open"
@@ -92,6 +101,13 @@ private struct Matches: View {
     } label: {
       HStack(spacing: 13) {
         switch item {
+        case .calculation(let value):
+          Image(systemName: "equal")
+            .font(.system(size: 23, weight: .medium))
+            .foregroundStyle(.secondary).frame(width: 34, height: 34)
+          Text(verbatim: value)
+            .font(.system(size: 32, weight: .medium)).monospacedDigit()
+            .lineLimit(1).minimumScaleFactor(0.5).truncationMode(.middle)
         case .command(let command):
           // The overlapping translation bubbles are wider and heavier than the gear.
           Image(systemName: command.symbol)
@@ -136,10 +152,13 @@ private struct Matches: View {
         if showNumbers && index < 9 {
           Text("⌘\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
         } else if selected {
+          if case .calculation = item {
+            Text(language.text("Copy result")).fixedSize().foregroundStyle(.secondary)
+          }
           Image(systemName: "return").foregroundStyle(.secondary)
         }
       }
-      .padding(.horizontal, 14).frame(height: Layout.rowHeight)
+      .padding(.horizontal, 14).frame(height: item.rowHeight)
       .background(
         .primary.opacity(selected ? 0.13 : hovered == item.id ? 0.06 : 0),
         in: RoundedRectangle(cornerRadius: Layout.panelRadius - Layout.resultInset)
@@ -698,6 +717,9 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let engine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SearchEngine.key) ?? "")
       ?? .google
     let actions = QuerySuggestion.matches(query, engine: engine)
+    if let value = Calculator.result(for: query) {
+      return [.calculation(value), .suggestion(.search(query, engine))]
+    }
     let applications = preferences.search(query, in: apps).map(LauncherMatch.app)
     let suggestions = actions.map(LauncherMatch.suggestion)
     if case .open = actions.first { return suggestions + applications }
@@ -727,10 +749,11 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let empty = displayedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     originalButton.isHidden = !translating || empty
     let dividerIndex = matches.first.flatMap { first in
-      matches.firstIndex { $0.isApp != first.isApp }
+      matches.firstIndex { $0.isSuggestion != first.isSuggestion }
     }
     let dividerHeight = dividerIndex == nil ? 0 : Layout.dividerHeight
-    let maxRows = max(1, min(9, Int((availableRowHeight - dividerHeight) / Layout.rowHeight)))
+    let extraHeight = dividerHeight + (matches.first?.rowHeight ?? Layout.rowHeight) - Layout.rowHeight
+    let maxRows = max(1, min(9, Int((availableRowHeight - extraHeight) / Layout.rowHeight)))
     let height: CGFloat
     if comparing {
       let area = (screen ?? NSScreen.main)?.visibleFrame ?? frame
@@ -754,7 +777,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     } else {
       height =
         CGFloat(max(1, min(matches.count, maxRows))) * Layout.rowHeight + 2 * Layout.resultInset
-        + dividerHeight
+        + extraHeight
     }
     if !comparing {
       let total = header + (empty ? 0 : gap + height)
@@ -807,10 +830,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     } else {
       message = matches.isEmpty ? language.text("No apps found") : nil
     }
-    let pinnedCount = matches.reversed().prefix {
-      if case .suggestion = $0 { return true }
-      return false
-    }.count
+    let pinnedCount = matches.reversed().prefix(while: \.isSuggestion).count
     let view = Matches(
       items: matches, pinnedCount: pinnedCount < maxRows ? pinnedCount : 0,
       dividerIndex: dividerIndex, preferences: preferences, selection: selection,
@@ -869,6 +889,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
 
   private func execute(_ item: LauncherMatch) {
     switch item {
+    case .calculation(let value):
+      pasteboard.clearContents()
+      pasteboard.setString(value, forType: .string)
+      orderOut(nil)
     case .suggestion(.open(let url, _)): openWebPage(url)
     case .suggestion(.search(let text, let engine)): openWebPage(engine.url(for: text))
     case .suggestion(.translate(let text)):
