@@ -78,6 +78,7 @@ svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   padding: 60px 0 78px;
 }
 .intro h1 {
+  color: light-dark(#3c3e48, var(--ink));
   margin: 0;
   font-size: clamp(2rem, 3.4vw, 3.2rem);
   letter-spacing: -.04em;
