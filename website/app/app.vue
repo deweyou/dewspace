@@ -1,18 +1,17 @@
 <script setup lang="ts">
 const { en, path, local, t } = useSite();
 const links = computed(() => [
-  ["/", t("主页", "Home")],
   ["/guide/", t("使用手册", "Guide")],
   ["/changelog/", t("更新日志", "Changelog")],
 ]);
 const dark = ref(false);
 function syncTheme() {
-  const scheme = document.documentElement.style.colorScheme;
+  const scheme = document.documentElement.dataset.theme;
   dark.value = scheme ? scheme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
 }
 function toggleTheme() {
   const theme = dark.value ? "light" : "dark";
-  document.documentElement.style.colorScheme = theme;
+  document.documentElement.dataset.theme = theme;
   syncTheme();
   try {
     localStorage.setItem("dewspace-theme", theme);
@@ -34,6 +33,7 @@ useHead(() => ({
 
 <template>
   <header>
+    <NuxtLink class="brand" :to="local('/')"><img src="/mark.svg" alt="">DewSpace</NuxtLink>
     <nav>
       <NuxtLink v-for="[url, name] in links" :key="url" :to="local(url)">{{ name }}</NuxtLink>
     </nav>

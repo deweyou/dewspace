@@ -19,10 +19,16 @@ for (const [prefix, lang] of [["", "zh-Hans"], ["/en", "en"]]) {
           assert.ok(html.includes(`/releases/download/v${version}/DewSpace-${version}-${build}-arm64.${ext}`));
         }
         for (const mode of ["search", "calculate", "time"]) {
-          assert.ok(existsSync(`${root}/images/${mode}-${prefix ? "en" : "zh"}.png`));
+          for (const suffix of ["", "-dark"]) {
+            assert.ok(existsSync(`${root}/images/${mode}-${prefix ? "en" : "zh"}${suffix}.png`));
+          }
         }
       } else if (path === "/guide/") {
         assert.match(html, /Frankfurter/);
+        assert.match(html, /time-(en|zh)-dark.png/);
+        for (const [, id] of html.matchAll(/href="#(chapter-\d+)"/g)) {
+          assert.ok(html.includes(`id="${id}"`));
+        }
         assert.ok(html.includes(prefix ? "Getting started" : "第一次使用"));
         assert.doesNotMatch(html, /make run/);
       } else if (path === "/changelog/") {

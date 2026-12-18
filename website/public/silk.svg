@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="blue" x1="0" x2=".95" y1=".9" y2=".1">
+      <stop stop-color="#85ddff" stop-opacity="0"/>
+      <stop offset=".45" stop-color="#80cbff" stop-opacity=".46"/>
+      <stop offset=".7" stop-color="#9f9bff" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#ffbde3" stop-opacity=".65"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".08" y2="1">
+      <stop stop-color="#fff" stop-opacity=".9"/><stop offset=".16" stop-color="#a2c2ff" stop-opacity=".12"/>
+      <stop offset=".6" stop-color="#eee5ff" stop-opacity=".64"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fade" x2=".86" y2=".15">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".7" stop-color="#fff" stop-opacity=".84"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="blur" x="-20%" y="-30%" width="140%" height="160%"><feGaussianBlur stdDeviation="36"/></filter>
+  </defs>
+  <path fill="url(#blue)" filter="url(#blur)" d="M-50 910C690 590 1000 1050 1690 50V580Q1100 920-50 950Z"/>
+  <path fill="url(#blue)" stroke="url(#fade)" stroke-width="3" d="M-50 835C600 1050 940 70 1660 300L1660 660C1050 420 500 1090-50 835Z"/>
+  <path fill="url(#edge)" stroke="url(#fade)" stroke-width="2" d="M-50 835C600 1050 940 70 1660 300C1000 140 700 1160-50 835Z"/>
+  <path fill="url(#blue)" stroke="url(#fade)" stroke-width="3" d="M100 840C560 488 1060 1110 1660 80V460Q1030 910 100 840Z"/>
+  <path fill="url(#edge)" stroke="url(#fade)" stroke-width="2" d="M100 840C560 488 1060 1110 1660 80Q1230 1110 100 840Z"/>
+  <path fill="url(#blue)" opacity=".55" d="M600 1080C1100 260 1180 850 1630 210V890Z"/>
+</svg>
