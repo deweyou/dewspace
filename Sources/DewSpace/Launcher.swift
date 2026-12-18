@@ -310,6 +310,11 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private let rates: ExchangeRates
   private(set) var rateTask: Task<Void, Never>?
   private let speech = TranslationSpeech()
+  private lazy var translateButton = NSHostingView(
+    rootView: TranslateButton(language: language) { [weak self] in
+      guard let self, translation == .ready, inputEditor?.hasMarkedText() != true else { return }
+      submitTranslation()
+    })
   private lazy var originalButton = NSHostingView(rootView: makeSpeechButton(.original))
   private var translating = false
   private var translationPreferences = TranslationPreferences.load()
@@ -447,6 +452,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     canvas.addSubview(field)
     badge.isHidden = true
     canvas.addSubview(badge)
+    translateButton.isHidden = true
+    canvas.addSubview(translateButton)
     originalButton.isHidden = true
     originalButton.autoresizingMask = [.minXMargin, .minYMargin]
     canvas.addSubview(originalButton)
@@ -475,6 +482,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   func setLanguage(_ newLanguage: AppLanguage) {
     guard language != newLanguage else { return }
     language = newLanguage
+    translateButton.rootView.language = newLanguage
     field.placeholderString = language.text("Search")
     updateFieldLayout()
     if isVisible { render() }
@@ -643,10 +651,28 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let size = badge.fittingSize
     badge.frame = NSRect(
       x: 18, y: (header - size.height) / 2, width: size.width, height: size.height)
+    translateButton.isHidden = true
     let x = translating ? badge.frame.maxX + 10 : 64
     field.frame.size.width = canvas.bounds.width - x - (translating ? 58 : 28)
     field.frame.origin.x = x
     field.placeholderString = language.text(translating ? "Enter text to translate" : "Search")
+  }
+
+  private func layoutTranslateButton() {
+    let show = translation == .ready && !translationQuery.text.isEmpty
+      && inputEditor?.hasMarkedText() != true
+    let end = originalButton.frame.minX - 8
+    let size = translateButton.fittingSize
+    let gap: CGFloat = 8
+    let limit = end - size.width
+    let width = (show ? limit - gap : end) - field.frame.minX
+    if field.frame.width != width { field.frame.size.width = width }
+    translateButton.isHidden = !show
+    guard show else { return }
+    let textWidth = field.attributedStringValue.size().width
+    let x = min(limit, field.frame.minX + 2 + ceil(textWidth) + gap)
+    translateButton.frame = NSRect(
+      x: x, y: (header - size.height) / 2, width: size.width, height: size.height)
   }
 
   private func setTranslationMode(_ enabled: Bool, input: String = "") {
@@ -813,6 +839,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func render() {
     let empty = displayedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     originalButton.isHidden = !translating || empty
+    if translating && !comparing { layoutTranslateButton() }
     let dividerIndex = matches.first.flatMap { first in
       matches.firstIndex { $0.isSuggestion != first.isSuggestion }
     }

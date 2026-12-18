@@ -12,6 +12,29 @@ struct TranslationBadge: View {
   }
 }
 
+struct TranslateButton: View {
+  var language: AppLanguage
+  let submit: () -> Void
+
+  var body: some View {
+    Button(action: submit) {
+      HStack(spacing: 5) {
+        Text(language.text("Translate"))
+        Image(systemName: "return")
+      }
+      .font(.system(size: 13))
+      .foregroundStyle(.secondary)
+      .padding(.horizontal, 8)
+      .frame(height: 24)
+      .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
+      .fixedSize()
+    }
+    .buttonStyle(.plain)
+    .focusable(false)
+    .accessibilityLabel(language.text("Translate"))
+  }
+}
+
 struct TranslationView: View {
   static let comparisonFontSize: CGFloat = 17
   static let toolbarHeight: CGFloat = 50
@@ -170,7 +193,7 @@ struct TranslationView: View {
       }
       Spacer(minLength: 4)
       if state.output == nil { expandButton }
-      action
+      if state != .ready { action }
     }
     .font(.system(size: 13)).foregroundStyle(.secondary)
     .frame(height: Self.toolbarHeight)
