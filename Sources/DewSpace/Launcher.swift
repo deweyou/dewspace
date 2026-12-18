@@ -661,16 +661,13 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func layoutTranslateButton() {
     let show = translation == .ready && !translationQuery.text.isEmpty
       && inputEditor?.hasMarkedText() != true
-    let end = originalButton.frame.minX - 8
-    let size = translateButton.fittingSize
     let gap: CGFloat = 8
-    let limit = end - size.width
-    let width = (show ? limit - gap : end) - field.frame.minX
+    let size = translateButton.fittingSize
+    let x = originalButton.frame.minX - gap - size.width
+    let width = (show ? x : originalButton.frame.minX) - gap - field.frame.minX
     if field.frame.width != width { field.frame.size.width = width }
     translateButton.isHidden = !show
     guard show else { return }
-    let textWidth = field.attributedStringValue.size().width
-    let x = min(limit, field.frame.minX + 2 + ceil(textWidth) + gap)
     translateButton.frame = NSRect(
       x: x, y: (header - size.height) / 2, width: size.width, height: size.height)
   }

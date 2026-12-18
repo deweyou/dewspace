@@ -38,6 +38,10 @@ struct TranslateButton: View {
     .focusable(false)
     .onHover { hovered = $0 }
     .accessibilityLabel(language.text("Translate"))
+    .padding(.trailing, 8)
+    .overlay(alignment: .trailing) {
+      Rectangle().fill(.separator).frame(width: 1, height: 16)
+    }
   }
 }
 

@@ -194,7 +194,7 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
   #expect(exited)
 }
 
-@MainActor @Test func translateButtonFollowsInputUntilItReachesSpeechControl() async throws {
+@MainActor @Test func translateButtonStaysBesideSpeechControlAsInputChanges() async throws {
   _ = NSApplication.shared
   let launcher = Launcher { query in .translated(query.text, provider: "Google") }
   let field = launcher.field
@@ -212,8 +212,9 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
   #expect(!button.isHidden)
   let start = button.frame.minX
   typeText("早上好")
-  #expect(button.frame.minX > start)
+  #expect(button.frame.minX == start)
   typeText(String(repeating: "早上好", count: 40))
+  #expect(button.frame.minX == start)
   #expect(button.frame.minX > field.frame.maxX)
   #expect(button.frame.maxX == speech.frame.minX - 8)
   button.rootView.submit()
