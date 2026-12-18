@@ -13,6 +13,7 @@ struct TranslationBadge: View {
 }
 
 struct TranslationView: View {
+  static let comparisonFontSize: CGFloat = 17
   static let toolbarHeight: CGFloat = 50
   private static let resultInsets = EdgeInsets(top: 16, leading: 0, bottom: 12, trailing: 0)
 
@@ -64,7 +65,7 @@ struct TranslationView: View {
       Text(verbatim: title).lineLimit(1)
     }
     .menuStyle(.borderlessButton)
-    .fixedSize()
+    .fixedSize(horizontal: editor == nil, vertical: true)
     .focusable(false)
     .help(language.text(source ? "Source language" : "Target language"))
   }
@@ -73,18 +74,18 @@ struct TranslationView: View {
     if let editor {
       HStack(spacing: 0) {
         VStack(alignment: .leading, spacing: 16) {
-          HStack(spacing: 16) {
+          HStack(spacing: 8) {
             Button(action: toggleComparison) {
-              HStack(spacing: 4) {
-                Image(systemName: "chevron.left")
-                Text(language.text("Back"))
-              }
-              .foregroundStyle(Color.accentColor)
-              .frame(height: 32)
-              .contentShape(Rectangle())
+              Image(systemName: "arrow.down.right.and.arrow.up.left")
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .focusable(false)
+            .accessibilityLabel(language.text("Back"))
             .help(language.text("Back") + "  ⌘E")
+            .padding(.leading, -8)
             selector(.original)
             Spacer()
             originalSpeech.disabled(query.text.isEmpty)
@@ -95,6 +96,7 @@ struct TranslationView: View {
             Label(language.text("Copy original"), systemImage: "doc.on.doc")
           }
           .buttonStyle(.plain)
+          .foregroundStyle(Color.secondary)
           .disabled(query.text.isEmpty)
           .frame(height: 24)
         }
@@ -177,7 +179,8 @@ struct TranslationView: View {
     switch state {
     case .translated(let text, _):
       ScrollView {
-        Text(verbatim: text).font(.system(size: 20))
+        Text(verbatim: text)
+          .font(.system(size: editor == nil ? 20 : Self.comparisonFontSize))
           .frame(maxWidth: .infinity, alignment: .leading)
       }
       .scrollBounceBehavior(.basedOnSize)
@@ -189,7 +192,7 @@ struct TranslationView: View {
       Text(language.text("Translation failed. Press Return to retry."))
     case .ready:
       if editor != nil {
-        Text(language.text("Press Return to translate")).font(.system(size: 20)).foregroundStyle(
+        Text(language.text("Press Return to translate")).font(.system(size: Self.comparisonFontSize)).foregroundStyle(
           .tertiary)
       }
     case .loading:
@@ -218,7 +221,7 @@ struct TranslationView: View {
         }
       }
       .buttonStyle(.plain)
-      .foregroundStyle(editor == nil && state.output != nil ? Color.secondary : Color.primary)
+      .foregroundStyle(state.output != nil ? Color.secondary : Color.primary)
       .disabled(query.text.isEmpty)
     }
   }

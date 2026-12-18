@@ -46,7 +46,12 @@ import Testing
   field.stringValue = "/tr Hello"
   launcher.controlTextDidChange(
     Notification(name: NSControl.textDidChangeNotification, object: field))
+  let compact = launcher.frame
   launcher.toggleComparison()
+  #expect(launcher.frame.minX == compact.minX)
+  #expect(launcher.frame.maxX == compact.maxX)
+  #expect(launcher.frame.maxY == compact.maxY)
+  #expect(launcher.frame.height == 240)
   let editor = try #require(launcher.firstResponder as? NSTextView)
   #expect(editor.string == "Hello")
   let updated = String(repeating: "This is a long sentence. ", count: 60) + "Done."
@@ -54,6 +59,7 @@ import Testing
   launcher.contentView?.layoutSubtreeIfNeeded()
   editor.scrollToEndOfDocument(nil)
   #expect(editor.visibleRect.minY > 0)
+  #expect(launcher.frame.width == compact.width)
   #expect(launcher.translationQuery.text == updated)
   #expect(launcher.translation == .ready)
   #expect(launcher.comparing)

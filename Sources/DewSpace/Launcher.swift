@@ -333,7 +333,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     editor.isRichText = false
     editor.allowsUndo = true
     editor.drawsBackground = false
-    editor.font = .systemFont(ofSize: 20)
+    editor.font = .systemFont(ofSize: TranslationView.comparisonFontSize)
     editor.textColor = .labelColor
     editor.textContainer?.lineFragmentPadding = 0
     editor.isVerticallyResizable = true
@@ -806,7 +806,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let bounds = (text as NSString).boundingRect(
       with: NSSize(width: max(1, width), height: 1000),
       options: [.usesLineFragmentOrigin, .usesFontLeading],
-      attributes: [.font: NSFont.systemFont(ofSize: 20)])
+      attributes: [.font: NSFont.systemFont(ofSize: comparing ? TranslationView.comparisonFontSize : 20)])
     return ceil(bounds.height)
   }
 
@@ -822,14 +822,14 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let height: CGFloat
     if comparing {
       let area = (screen ?? NSScreen.main)?.visibleFrame ?? frame
-      let width = min(960, area.width - 32)
+      let width = frame.width
       let column = width / 2 - 54
       let content = max(
         textHeight(displayedQuery, width: column),
         textHeight(translation.output ?? "", width: column))
-      height = min(420, max(220, top - area.minY - 20), max(220, content + 136))
+      height = min(420, max(240, top - area.minY - 20), max(240, content + 136))
       let target = NSRect(
-        x: (area.midX - width / 2).rounded(), y: top - height,
+        x: frame.minX, y: top - height,
         width: width, height: height)
       if frame != target { setFrame(target, display: false) }
     } else if translating {
