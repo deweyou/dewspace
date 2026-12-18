@@ -43,7 +43,7 @@ private final class GlassTint: NSView {
 }
 
 private enum LauncherMatch: Identifiable {
-  case calculation(String)
+  case calculation(String, detail: String? = nil)
   case app(Application)
   case command(SlashCommand)
   case suggestion(QuerySuggestion)
@@ -101,13 +101,19 @@ private struct Matches: View {
     } label: {
       HStack(spacing: 13) {
         switch item {
-        case .calculation(let value):
-          Image(systemName: "equal")
+        case .calculation(let value, let detail):
+          Image(systemName: detail == nil ? "equal" : "clock")
             .font(.system(size: 23, weight: .medium))
             .foregroundStyle(.secondary).frame(width: 34, height: 34)
-          Text(verbatim: value)
-            .font(.system(size: 32, weight: .medium)).monospacedDigit()
-            .lineLimit(1).minimumScaleFactor(0.5).truncationMode(.middle)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: value)
+              .font(.system(size: detail == nil ? 32 : 23, weight: .medium)).monospacedDigit()
+              .lineLimit(1).minimumScaleFactor(0.5).truncationMode(.middle)
+            if let detail {
+              Text(verbatim: detail).font(.system(size: 12)).foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+          }
         case .command(let command):
           // The overlapping translation bubbles are wider and heavier than the gear.
           Image(systemName: command.symbol)
@@ -716,7 +722,12 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func searchResults(for query: String) -> [LauncherMatch] {
     let engine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SearchEngine.key) ?? "")
       ?? .google
-    if let value = UnitConversion.result(for: query) ?? Calculator.result(for: query) {
+    if let time = TimeConversion().result(for: query) {
+      return [.calculation(time.value, detail: time.detail), .suggestion(.search(query, engine))]
+    }
+    if !TimeConversion.resemblesDate(query),
+      let value = UnitConversion.result(for: query) ?? Calculator.result(for: query)
+    {
       return [.calculation(value), .suggestion(.search(query, engine))]
     }
     let actions = QuerySuggestion.matches(query, engine: engine)
@@ -889,7 +900,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
 
   private func execute(_ item: LauncherMatch) {
     switch item {
-    case .calculation(let value):
+    case .calculation(let value, _):
       pasteboard.clearContents()
       pasteboard.setString(value, forType: .string)
       orderOut(nil)
