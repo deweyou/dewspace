@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.2.0 (2)
+
+### zh-Hans
+
+- 输入 /tr 和原文，回车翻译。可对照原文和译文，分别朗读。
+- 授权辅助功能后，选中文字再按唤起快捷键，即可将文字带入搜索框。
+- 直接打开网址或搜索网页，浏览器和搜索引擎都可自选。
+- 手动添加应用、自定义显示名称和别名。可在设置中搜索选项、修改 Slash 命令并查看快捷键冲突提示。
+
+### en
+
+- Type /tr followed by text and press Return to translate. Compare the original and translation side by side and listen to either one.
+- Grant Accessibility access to bring selected text into DewSpace with your launcher shortcut.
+- Open links or search the web with your preferred browser and search engine.
+- Add apps manually and customize their names and aliases. Search settings, edit slash commands and see shortcut conflict warnings.
+
 ## 0.1.0 (1)
 
 ### zh-Hans
