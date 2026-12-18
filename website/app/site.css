@@ -157,7 +157,14 @@ img.dark, [data-theme=dark] .light { display: none; }
   :root:not([data-theme=light]) .light { display: none; }
   :root:not([data-theme=light]) .dark { display: block; }
 }
-.switcher { display: inline-flex; align-items: center; gap: clamp(14px, 5cqw, 32px); margin-top: 24px; }
+.switcher {
+  --ink: light-dark(#464854, #d4d4df);
+  --muted: light-dark(#6e6f7c, #a1a1af);
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(14px, 5cqw, 32px);
+  margin-top: 24px;
+}
 label { position: relative; }
 label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
 label input + span { white-space: nowrap; display: block; padding: 6px 0 8px; color: var(--muted); font-size: .92rem; }
@@ -168,6 +175,7 @@ label:hover span, input:checked + span { color: var(--ink); }
   inset: auto 0 0;
   height: 2px;
   background: var(--ink);
+  opacity: .65;
   transform-origin: left;
   pointer-events: none;
   visibility: hidden;
