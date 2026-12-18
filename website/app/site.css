@@ -83,7 +83,16 @@ svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
   letter-spacing: -.04em;
   line-height: 1.18;
 }
-.intro p { max-width: 23em; margin: 24px 0 34px; font-size: clamp(.96rem, 1.6vw, 1.04rem); line-height: 2; color: var(--muted); text-wrap: pretty; }
+.intro p {
+  max-width: 23em;
+  margin: 12px 0 30px;
+  font-size: clamp(1rem, 1.65vw, 1.125rem);
+  line-height: 1.5;
+  color: var(--muted);
+  text-wrap: balance;
+}
+.intro:lang(zh) h1 { letter-spacing: -.02em; word-spacing: .14em; }
+.intro:lang(zh) p { word-spacing: .22em; }
 .download {
   display: inline-flex;
   align-items: center;
@@ -168,7 +177,7 @@ main :is(section, a, button, input) { scroll-margin-top: calc(var(--header-heigh
 }
 @media (max-width: 920px) {
   .home { display: flex; flex-direction: column; gap: 54px; text-align: center; padding: 42px 0; }
-  .intro p { margin: 18px auto 24px; font-size: 1rem; }
+  .intro p { margin: 10px auto 24px; font-size: 1rem; }
   .demo { width: min(640px, 100%); }
   .guide { grid-template-columns: 1fr; gap: 32px; margin-top: 24px; }
   .guide aside { position: static; }
@@ -180,7 +189,7 @@ main :is(section, a, button, input) { scroll-margin-top: calc(var(--header-heigh
   .brand img { width: 32px; }
   nav, footer { gap: 14px; font-size: .8rem; }
   .intro h1 { font-size: clamp(1.95rem, 8.8vw, 2.65rem); }
-  .intro p { font-size: clamp(.85rem, 4vw, .95rem); text-wrap: balance; }
+  .intro p { font-size: clamp(.94rem, 4vw, 1rem); }
   .home { padding: 28px 0 36px; gap: 42px; }
   .switcher { margin-top: 24px; }
   .article { font-size: .95rem; padding-top: 28px; }
