@@ -6,6 +6,7 @@ private enum Layout {
   static let panelRadius: CGFloat = 22
   static let resultInset: CGFloat = 8
   static let rowHeight: CGFloat = 48
+  static let dividerHeight: CGFloat = 9
 }
 
 private final class GlassTint: NSView {
@@ -72,6 +73,7 @@ private enum LauncherMatch: Identifiable {
 private struct Matches: View {
   let items: [LauncherMatch]
   let pinnedCount: Int
+  let dividerIndex: Int?
   let preferences: SearchPreferences
   let selection: Int
   let language: AppLanguage
@@ -145,12 +147,13 @@ private struct Matches: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain).focusable(false).help(item.help(in: language))
+    .onHover { inside in hovered = inside ? item.id : nil }
+    .padding(.top, index == dividerIndex ? Layout.dividerHeight : 0)
     .overlay(alignment: .top) {
-      if index > 0 && items[index - 1].isApp != item.isApp {
-        Divider().padding(.horizontal, 14)
+      if index == dividerIndex {
+        Divider().padding(.horizontal, 14).frame(height: Layout.dividerHeight)
       }
     }
-    .onHover { inside in hovered = inside ? item.id : nil }
   }
 
   var body: some View {
@@ -322,7 +325,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private var loaded = false
   private let monitor = ApplicationMonitor()
   private var top: CGFloat = 0
-  private var maxRows = 7
+  private var availableRowHeight = 7 * Layout.rowHeight
   private let header: CGFloat = 60
 
   init(
@@ -438,10 +441,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     let area = screen.visibleFrame
     let width = min(640, area.width - 32)
     top = (area.maxY - area.height * 0.28).rounded()
-    maxRows = max(
-      1,
-      min(9, Int((top - area.minY - header - gap - 2 * Layout.resultInset - 16) / Layout.rowHeight))
-    )
+    availableRowHeight = top - area.minY - header - gap - 2 * Layout.resultInset - 16
     setFrame(
       NSRect(x: (area.midX - width / 2).rounded(), y: top - header, width: width, height: header),
       display: false)
@@ -726,6 +726,11 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func render() {
     let empty = displayedQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     originalButton.isHidden = !translating || empty
+    let dividerIndex = matches.first.flatMap { first in
+      matches.firstIndex { $0.isApp != first.isApp }
+    }
+    let dividerHeight = dividerIndex == nil ? 0 : Layout.dividerHeight
+    let maxRows = max(1, min(9, Int((availableRowHeight - dividerHeight) / Layout.rowHeight)))
     let height: CGFloat
     if comparing {
       let area = (screen ?? NSScreen.main)?.visibleFrame ?? frame
@@ -749,6 +754,7 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     } else {
       height =
         CGFloat(max(1, min(matches.count, maxRows))) * Layout.rowHeight + 2 * Layout.resultInset
+        + dividerHeight
     }
     if !comparing {
       let total = header + (empty ? 0 : gap + height)
@@ -807,7 +813,8 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
     }.count
     let view = Matches(
       items: matches, pinnedCount: pinnedCount < maxRows ? pinnedCount : 0,
-      preferences: preferences, selection: selection, language: language,
+      dividerIndex: dividerIndex, preferences: preferences, selection: selection,
+      language: language,
       runningPaths: runningPaths,
       duplicateNames: duplicateNames, showNumbers: showNumbers, message: message
     ) { [weak self] in
