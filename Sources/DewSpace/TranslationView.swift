@@ -18,19 +18,20 @@ struct TranslateButton: View {
   @State private var hovered = false
 
   var body: some View {
-    let key = RoundedRectangle(cornerRadius: 6)
     let tint = hovered ? Color.accentColor : Color.primary
     Button(action: submit) {
       HStack(spacing: 5) {
-        Image(systemName: "return")
         Text(language.text("Translate"))
+          .font(.system(size: 13))
+        Image(systemName: "return")
+          .font(.system(size: 11, weight: .medium))
+          .frame(width: 22, height: 18)
+          .background(tint.opacity(hovered ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: 5))
       }
-      .font(.system(size: 13, weight: .medium))
-      .foregroundStyle(tint.opacity(hovered ? 1 : 0.75))
-      .padding(.horizontal, 8)
-      .frame(height: 24)
-      .background(tint.opacity(0.1), in: key)
-      .overlay(key.strokeBorder(tint.opacity(hovered ? 0.5 : 0.25), lineWidth: 0.5))
+      .foregroundStyle(tint.opacity(hovered ? 1 : 0.65))
+      .padding(.horizontal, 4)
+      .frame(height: 28)
+      .contentShape(Rectangle())
       .fixedSize()
     }
     .buttonStyle(.plain)
