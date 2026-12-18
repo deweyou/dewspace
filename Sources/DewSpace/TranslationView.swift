@@ -204,8 +204,6 @@ struct TranslationView: View {
   @ViewBuilder private var provider: some View {
     if case .translated(_, let provider) = state {
       Text(provider == "Youdao" ? language.text("Youdao") : provider).foregroundStyle(.secondary)
-    } else if state == .ready {
-      Text("Google").foregroundStyle(.secondary)
     }
   }
 
@@ -222,7 +220,7 @@ struct TranslationView: View {
         }
       }
       .buttonStyle(.plain)
-      .foregroundStyle(state.output != nil ? Color.secondary : Color.primary)
+      .foregroundStyle(state == .ready || state.output != nil ? Color.secondary : Color.primary)
       .disabled(query.text.isEmpty)
     }
   }
