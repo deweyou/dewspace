@@ -35,10 +35,34 @@ import Testing
   }
 }
 
+@Test func extendedUnitConversions() {
+  for (query, expected) in [
+    ("1千米转米", "1000 m"), ("1千克转克", "1000 g"), ("1两", "50 g"),
+    ("1 kN", "1000 N"), ("1 kn", "1.852 km/h"), ("1 kB", "1000 B"),
+    ("1海里", "1.852 km"), ("1000 nm to μm", "1 μm"), ("1市尺转厘米", "33.33333 cm"),
+    ("1吨", "1000 kg"), ("1斤等于多少两", "10 两"), ("1克拉", "0.2 g"),
+    ("1平方英寸", "6.4516 cm²"), ("1 square mile to km²", "2.58999 km²"),
+    ("1杯转毫升", "236.58824 mL"), ("1 tbsp to tsp", "3 tsp"), ("1 fl oz", "29.57353 mL"),
+    ("1立方厘米", "1 mL"), ("1000微秒", "1 毫秒"), ("1 ns to us", "0.001 μs"),
+    ("1 PB", "1000 TB"), ("1 PiB", "1024 TiB"), ("1 Gb", "125 MB"), ("8 bit", "1 B"),
+    ("1节", "1.852 km/h"), ("1 ft/s", "0.3048 m/s"),
+    ("100 Mbps", "12.5 MB/s"), ("10MB/s", "80 Mbps"), ("1Gbps to MB/s", "125 MB/s"),
+    ("1 MiB/s to Mbps", "8.38861 Mbps"), ("1 MBps to kbps", "8000 kbps"),
+    ("180度转弧度", "3.14159 rad"), ("1 radian to degrees", "57.29578 °"),
+    ("1标准大气压", "101.325 kPa"), ("1 bar to psi", "14.50377 psi"),
+    ("1 kWh to J", "3600000 J"), ("100大卡", "418.4 kJ"), ("1 Cal to cal", "1000 cal"),
+    ("1 mW", "0.001 W"), ("1 MW", "1000 kW"), ("1千瓦", "1000 W"),
+    ("1 GHz", "1000 MHz"), ("1 MHz", "1000 kHz"), ("1 mHz", "0.001 Hz"),
+    ("1 V to mV", "1000 mV"), ("2安培", "2000 mA"), ("1 kgf", "9.80665 N"),
+  ] {
+    #expect(UnitConversion.result(for: query) == expected)
+  }
+}
+
 @Test func invalidConversionsLeaveSearchAlone() {
   for query in [
     "1Password", "3D", "4K", "42", "1+2", "10 km to", "10 km to kg", "2 kg to kg",
-    "100 USD", "100 km to unknown", "10MB/s", "10 Mbps", "1 Gb", "1.2.3m", "1 2 kg",
+    "100 USD", "100 km to unknown", "1 mw", "1 mpa", "10MB/s to MB", "10 Mbps to m/s", "1 Gb to GHz", "1.2.3m", "1 2 kg",
     "1 kilometer walk", "1 g of sugar", "2小时30分钟", "-274°C", "1/2 km", "/tr 1 km",
   ] {
     #expect(UnitConversion.result(for: query) == nil)
