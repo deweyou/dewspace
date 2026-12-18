@@ -14,11 +14,12 @@ for (const [prefix, lang] of [["", "zh-Hans"], ["/en", "en"]]) {
         assert.ok(existsSync(root + url.split("?")[0] + (url.endsWith("/") ? "index.html" : "")), url);
       }
       if (path === "/") {
+        assert.ok(html.includes(prefix ? "/tr 早上好" : "/tr Good morning"));
         const { version, build } = content.releases[0];
         for (const ext of ["dmg", "zip"]) {
           assert.ok(html.includes(`/releases/download/v${version}/DewSpace-${version}-${build}-arm64.${ext}`));
         }
-        for (const mode of ["search", "calculate", "time"]) {
+        for (const mode of ["search", "translate", "calculate", "time"]) {
           for (const suffix of ["", "-dark"]) {
             assert.ok(existsSync(`${root}/images/${mode}-${prefix ? "en" : "zh"}${suffix}.png`));
           }
