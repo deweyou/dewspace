@@ -716,10 +716,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
   private func searchResults(for query: String) -> [LauncherMatch] {
     let engine = SearchEngine(rawValue: UserDefaults.standard.string(forKey: SearchEngine.key) ?? "")
       ?? .google
-    let actions = QuerySuggestion.matches(query, engine: engine)
-    if let value = Calculator.result(for: query) {
+    if let value = Calculator.result(for: query) ?? UnitConversion.result(for: query) {
       return [.calculation(value), .suggestion(.search(query, engine))]
     }
+    let actions = QuerySuggestion.matches(query, engine: engine)
     let applications = preferences.search(query, in: apps).map(LauncherMatch.app)
     let suggestions = actions.map(LauncherMatch.suggestion)
     if case .open = actions.first { return suggestions + applications }
