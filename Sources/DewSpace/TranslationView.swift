@@ -76,15 +76,16 @@ struct TranslationView: View {
         VStack(alignment: .leading, spacing: 16) {
           HStack(spacing: 8) {
             Button(action: toggleComparison) {
-              Image(systemName: "arrow.down.right.and.arrow.up.left")
-                .foregroundStyle(Color.accentColor)
+              Image(systemName: "chevron.left")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Color.secondary)
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .focusable(false)
             .accessibilityLabel(language.text("Back"))
-            .help(language.text("Back") + "  ⌘E")
+            .help(language.text("Back") + "  Esc")
             .padding(.leading, -8)
             selector(.original)
             Spacer()
