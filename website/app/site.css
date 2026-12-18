@@ -36,7 +36,10 @@ header { top: 0; justify-content: space-between; min-height: var(--header-height
 .wordmark {
   width: 5em;
   aspect-ratio: 124 / 26;
-  background: currentColor;
+  background: linear-gradient(105deg,
+    light-dark(#2469bd, #78baff),
+    light-dark(#505fc4, #96a5ff) 50%,
+    light-dark(#8049be, #c49aff));
   mask: url(/wordmark.svg) center / contain no-repeat;
 }
 .brand img { display: block; width: 39px; margin: 0 4px 0 -6px; }
