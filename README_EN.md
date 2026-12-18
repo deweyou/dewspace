@@ -44,7 +44,7 @@ Type `/tr 早上好` and press Return to translate. Press Return again to copy t
 
 ## Calculations and conversions
 
-> These features are available in the development build and are not included in version 0.2.0. Screenshots show the development build.
+> Screenshots show the development build.
 
 Type any example below into the search field. With the result selected, press Return or click Copy to copy the main value.
 

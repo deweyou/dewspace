@@ -12,7 +12,7 @@ const { t } = useSite();
     <ul>
       <li>{{ t('网页搜索会把查询交给你选择的浏览器和搜索引擎。', 'Web queries go to your chosen browser and search engine.') }}</li>
       <li>{{ t('翻译和朗读可能将文字发送到 Google 或有道。下载 Apple 语言包后，离线时可使用本地翻译。', 'Translation and speech may send text to Google or Youdao. Download Apple language packs to translate locally when offline.') }}</li>
-      <li>{{ t('开发版从 Frankfurter 获取汇率表，换算金额留在本机。', 'The development build fetches exchange rates from Frankfurter. Your amount stays on your Mac.') }}</li>
+      <li>{{ t('DewSpace 从 Frankfurter 获取汇率表，换算金额留在本机。', 'DewSpace fetches exchange rates from Frankfurter. Your amount stays on your Mac.') }}</li>
       <li>{{ t('下载和检查更新时会连接 GitHub。', 'Downloads and update checks connect to GitHub.') }}</li>
     </ul>
     <h2>{{ t('网站偏好', 'Website preferences') }}</h2>

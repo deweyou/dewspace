@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.3.0 (3)
+
+### zh-Hans
+
+- 在搜索框里计算百分比、求解算式或换算单位，支持中英文输入。
+- 转换时间戳、日期和时区，计算两个日期相差的天数。
+- 输入金额和币种即可换算汇率。本位币默认跟随系统地区，也可以在设置中修改。
+- 翻译按钮固定在输入框右侧，展开双栏对照时窗口宽度保持不变。
+
+### en
+
+- Calculate percentages, evaluate expressions and convert units in the search box using English or Chinese.
+- Convert timestamps, dates and time zones, or count the days between two dates.
+- Enter an amount and currency to convert it. DewSpace selects your home currency based on your system region. You can change it in Settings.
+- The Translate button stays on the right of the input field. The window keeps its width when you switch to side-by-side translation.
+
 ## 0.2.0 (2)
 
 ### zh-Hans
