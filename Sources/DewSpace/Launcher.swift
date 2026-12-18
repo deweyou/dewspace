@@ -834,9 +834,10 @@ final class Launcher: NSPanel, NSTextFieldDelegate, NSTextViewDelegate {
       if frame != target { setFrame(target, display: false) }
     } else if translating {
       switch translation {
-      case .ready, .loading: height = 54
+      case .ready, .loading: height = TranslationView.toolbarHeight
       case .translated(let text, _):
-        height = min(240, max(102, textHeight(text, width: frame.width - 104) + 70))
+        height = TranslationView.compactHeight(
+          textHeight: textHeight(text, width: frame.width - 104))
       case .missingLanguages, .failed: height = 118
       }
     } else {

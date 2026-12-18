@@ -193,6 +193,33 @@ private func offlineRequest(_ query: TranslationQuery) throws -> URLRequest {
   #expect(exited)
 }
 
+@MainActor @Test func compactTranslationResizesWithoutMovingTheInput() async throws {
+  _ = NSApplication.shared
+  let launcher = Launcher { query in
+    if query.text == "error" { return .failed }
+    return .translated(String(repeating: "你好。", count: query.text.count), provider: "Google")
+  }
+  let field = launcher.field
+  var heights: [CGFloat] = []
+  for input in ["/tr a", "error", String(repeating: "x", count: 200), "b"] {
+    field.stringValue = input
+    launcher.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+    let ready = launcher.frame
+    _ = launcher.control(
+      field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+    #expect(launcher.frame == ready)
+    for _ in 0..<50 where launcher.translation == .loading {
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(launcher.frame.maxY == ready.maxY)
+    #expect(launcher.frame.height > ready.height)
+    heights.append(launcher.frame.height)
+  }
+  #expect(heights[0] < heights[2])
+  #expect(heights[2] == 310)
+  #expect(heights[3] == heights[0])
+}
+
 private final class GoogleSessionStub: URLProtocol, @unchecked Sendable {
   override class func canInit(with request: URLRequest) -> Bool { true }
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

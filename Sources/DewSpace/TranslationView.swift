@@ -13,6 +13,15 @@ struct TranslationBadge: View {
 }
 
 struct TranslationView: View {
+  static let toolbarHeight: CGFloat = 50
+  private static let resultInsets = EdgeInsets(top: 16, leading: 0, bottom: 12, trailing: 0)
+
+  static func compactHeight(textHeight: CGFloat) -> CGFloat {
+    let contentHeight = max(32, textHeight + 4)
+    let divider: CGFloat = 1
+    return min(240, resultInsets.top + contentHeight + resultInsets.bottom + divider + toolbarHeight)
+  }
+
   let query: TranslationQuery
   let state: TranslationState
   let language: AppLanguage
@@ -110,39 +119,52 @@ struct TranslationView: View {
       }
       .font(.system(size: 13))
     } else {
-      VStack(alignment: .leading, spacing: 12) {
-        if state.output != nil {
+      VStack(spacing: 0) {
+        switch state {
+        case .translated:
           HStack(alignment: .top, spacing: 12) {
             result
             speechButton.padding(.trailing, -6).offset(y: -3)
           }
-        } else {
-          result
+          .padding(Self.resultInsets)
+          Divider()
+        case .failed, .missingLanguages:
+          result.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+          Divider()
+        case .ready, .loading:
+          EmptyView()
         }
-        HStack(spacing: 12) {
-          HStack(spacing: 6) {
-            selector(.original)
-            Image(systemName: "arrow.right").imageScale(.small)
-            selector(.translation)
-          }
-          provider
-          Spacer()
-          Button(action: toggleComparison) {
-            Image(systemName: "rectangle.split.2x1")
-              .font(.system(size: 16, weight: .medium))
-              .frame(width: 28, height: 22)
-              .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel(language.text("Compare texts"))
-          .help(language.text("Compare texts") + "  ⌘E")
-          action
-        }
-        .font(.system(size: 13)).foregroundStyle(.secondary)
+        compactToolbar
       }
-      .padding(.horizontal, 24).padding(.vertical, 16)
+      .padding(.horizontal, 24)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+  }
+
+  private var compactToolbar: some View {
+    HStack(spacing: 12) {
+      HStack(spacing: 6) {
+        selector(.original)
+        Image(systemName: "arrow.right").imageScale(.small)
+        selector(.translation)
+      }
+      if state.output != nil {
+        provider.font(.system(size: 12)).lineLimit(1)
+      }
+      Spacer(minLength: 4)
+      Button(action: toggleComparison) {
+        Image(systemName: "rectangle.split.2x1")
+          .font(.system(size: 16, weight: .medium))
+          .frame(width: 32, height: 32)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(language.text("Compare texts"))
+      .help(language.text("Compare texts") + "  ⌘E")
+      action
+    }
+    .font(.system(size: 13)).foregroundStyle(.secondary)
+    .frame(height: Self.toolbarHeight)
   }
 
   @ViewBuilder private var result: some View {
