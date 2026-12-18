@@ -93,6 +93,11 @@ svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-l
 }
 .intro:lang(zh) h1 { letter-spacing: -.02em; word-spacing: .14em; }
 .intro:lang(zh) p { word-spacing: .22em; }
+@media (width > 920px) {
+  /* Offset the leading space inside 常 and 减 against the download button. */
+  .intro:lang(zh) h1 { text-indent: -.07em; }
+  .intro:lang(zh) p { text-indent: -.04em; }
+}
 .download {
   display: inline-flex;
   align-items: center;
