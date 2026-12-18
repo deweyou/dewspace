@@ -11,10 +11,12 @@ for (const [prefix, lang] of [["", "zh-Hans"], ["/en", "en"]]) {
       assert.ok(html.includes(`lang="${lang}"`));
       assert.match(html, /<h1[ >]/);
       for (const [, url] of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
-        assert.ok(existsSync(root + url.split("?")[0] + (url.endsWith("/") ? "index.html" : "")), url);
+        assert.ok(existsSync(root + url.split(/[?#]/)[0] + (url.endsWith("/") ? "index.html" : "")), url);
       }
       if (path === "/") {
-        assert.ok(html.includes(prefix ? "/tr 早上好" : "/tr Good morning"));
+        assert.doesNotMatch(html, /<kbd|<p aria-live/);
+        assert.match(html, /class="icon playback"/);
+        assert.ok(html.includes(prefix ? "One search away" : "想找的，一搜即达"));
         const { version, build } = content.releases[0];
         for (const ext of ["dmg", "zip"]) {
           assert.ok(html.includes(`/releases/download/v${version}/DewSpace-${version}-${build}-arm64.${ext}`));

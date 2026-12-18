@@ -4,7 +4,9 @@ const links = computed(() => [
   ["/guide/", t("使用手册", "Guide")],
   ["/changelog/", t("更新日志", "Changelog")],
 ]);
+const languageLabel = computed(() => t("切换到英文", "Switch to Simplified Chinese"));
 const dark = ref(false);
+const themeLabel = computed(() => dark.value ? t("切换到浅色模式", "Switch to light mode") : t("切换到深色模式", "Switch to dark mode"));
 function syncTheme() {
   const scheme = document.documentElement.dataset.theme;
   dark.value = scheme ? scheme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
@@ -36,18 +38,22 @@ useHead(() => ({
     <NuxtLink class="brand" :to="local('/')"><img src="/mark.svg" alt="">DewSpace</NuxtLink>
     <nav>
       <NuxtLink v-for="[url, name] in links" :key="url" :to="local(url)">{{ name }}</NuxtLink>
+      <div class="preferences">
+        <a class="icon" :href="en ? path : '/en' + path" :hreflang="en ? 'zh-Hans' : 'en'"
+          :title="languageLabel" :aria-label="languageLabel">
+          <svg aria-hidden="true"><use href="/preferences.svg#language" /></svg>
+        </a>
+        <button class="icon theme" :aria-label="themeLabel" :title="themeLabel" @click="toggleTheme">
+          <svg aria-hidden="true"><use :href="dark ? '/preferences.svg#sun' : '/preferences.svg#moon'" /></svg>
+        </button>
+      </div>
     </nav>
   </header>
   <NuxtPage :page-key="route => route.path" />
   <footer>
     <NuxtLink :to="local('/privacy/')">{{ t('隐私说明', 'Privacy') }}</NuxtLink>
-    <a href="https://github.com/deweyou/dewspace">GitHub ↗</a>
-    <a :href="en ? path : '/en' + path">{{ t('English', '简体中文') }}</a>
-    <button class="theme" :aria-label="t('切换主题', 'Toggle theme')" :aria-pressed="dark" @click="toggleTheme">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <g v-if="dark"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g>
-        <path v-else d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/>
-      </svg>
-    </button>
+    <a class="icon" href="https://github.com/deweyou/dewspace" aria-label="GitHub" title="GitHub">
+      <svg aria-hidden="true"><use href="/preferences.svg#github" /></svg>
+    </a>
   </footer>
 </template>

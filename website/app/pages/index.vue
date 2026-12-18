@@ -4,12 +4,38 @@ const { en, t } = useSite();
 const { version, build } = useAppConfig().content.releases[0];
 const download = `https://github.com/deweyou/dewspace/releases/download/v${version}/DewSpace-${version}-${build}-arm64`;
 const previews = [
-  ["search", t("应用搜索", "App search"), t("输入 Safari，按回车打开应用。", "Find Safari and press Return to launch.")],
-  ["translate", t("翻译", "Translate"), t("输入 /tr Good morning，回车翻译，再按回车复制译文。", "Type /tr 早上好 and press Return to translate. Press again to copy.")],
-  ["calculate", t("计算器", "Calculator"), t("开发版 · 输入 200的15%，回车复制结果。", "Development preview · Calculate 15% of 200.")],
-  ["time", t("时区转换", "Time zones"), t("开发版 · 把北京时间换算为纽约时间。", "Development preview · Convert Beijing time to New York time.")],
+  ["search", t("应用搜索", "Apps"), t("搜索 Safari 浏览器", "Search for Safari")],
+  ["translate", t("翻译", "Translate"), t("Good morning 译为早上好", "早上好 translates to Good morning")],
+  ["calculate", t("计算器", "Calculator"), t("开发版预览 · 200 的 15% 是 30", "Development preview · 15% of 200 is 30")],
+  ["time", t("时区转换", "Time zones"), t("开发版预览 · 北京时间转纽约时间", "Development preview · Beijing to New York time")],
 ];
 const selected = ref(1);
+const playing = ref(false);
+const hovered = ref(false);
+const hidden = ref(false);
+const playbackLabel = computed(() => playing.value ? t("暂停轮播", "Pause slideshow") : t("播放轮播", "Play slideshow"));
+
+onMounted(() => {
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const syncMotion = () => { playing.value = !motion.matches; };
+  const syncVisibility = () => { hidden.value = document.hidden; };
+  syncMotion();
+  syncVisibility();
+  motion.addEventListener("change", syncMotion);
+  document.addEventListener("visibilitychange", syncVisibility);
+  onUnmounted(() => {
+    motion.removeEventListener("change", syncMotion);
+    document.removeEventListener("visibilitychange", syncVisibility);
+  });
+});
+
+watchEffect(onCleanup => {
+  if (!playing.value || hovered.value || hidden.value) return;
+  const timer = window.setInterval(() => {
+    selected.value = (selected.value + 1) % previews.length;
+  }, 5000);
+  onCleanup(() => window.clearInterval(timer));
+});
 const menu = ref<HTMLDivElement>();
 </script>
 
@@ -24,13 +50,8 @@ const menu = ref<HTMLDivElement>();
       </defs>
     </svg>
     <section class="intro">
-      <h1 v-if="en">Your Mac launcher</h1>
-      <h1 v-else>Mac 快捷启动器</h1>
-      <p>{{ t('按下', 'Press') }}
-        <span class="keys"><kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>Space</kbd></span>
-        <template v-if="en"> to launch apps, search the web or translate selected text.</template>
-        <template v-else> 唤起 DewSpace<br>打开应用、搜索网页，或直接翻译文字。</template>
-      </p>
+      <h1>{{ t('想找的，一搜即达', 'One search away') }}</h1>
+      <p>{{ t('在 Mac 上打开应用、搜索网页、翻译文字。', 'Open apps, search the web and translate selected text on your Mac.') }}</p>
       <button class="download" popovertarget="downloads">
         <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 1 1 1h14q1 0 1-1v-4"/></svg>
         {{ t('下载 Mac 版', 'Download for Mac') }}
@@ -44,19 +65,27 @@ const menu = ref<HTMLDivElement>();
       <small>v{{ version }} · {{ t('Apple 芯片 · macOS 26 或更高版本', 'Apple silicon · macOS 26 or later') }}</small>
     </section>
     <section class="demo" :aria-label="t('界面预览', 'Preview')">
-      <div class="scene">
-        <div class="launcher" :class="previews[selected][0]">
+      <div class="scene" @mouseenter="hovered = true" @mouseleave="hovered = false">
+        <div v-for="([key, , alt], index) in previews" :key="key" class="launcher"
+          :class="key" :aria-hidden="index !== selected">
+          <span v-if="key === 'time' || key === 'calculate'" class="preview-note">{{ t('开发版', 'Dev build') }}</span>
           <img v-for="suffix in ['', '-dark']" :key="suffix" :class="suffix ? 'dark' : 'light'"
-            :src="`/images/${previews[selected][0]}-${en ? 'en' : 'zh'}${suffix}.png`" :alt="previews[selected][2]">
+            :src="`/images/${key}-${en ? 'en' : 'zh'}${suffix}.png`" :alt="alt">
         </div>
       </div>
       <div class="switcher" role="group" :aria-label="t('选择示例', 'Choose a preview')">
+        <button class="icon playback" :title="playbackLabel" :aria-label="playbackLabel" @click="playing = !playing">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path v-if="playing" d="M8 5v14M16 5v14" stroke-width="3"/>
+            <path v-else d="M6 4l13 8-13 8Z"/>
+          </svg>
+        </button>
         <label v-for="([key, label], index) in previews" :key="key">
-          <input v-model="selected" type="radio" name="preview" :value="index">
+          <input v-model="selected" type="radio" name="preview" :value="index"
+            @focus="playing = false" @click="playing = false" @change="playing = false">
           <span>{{ label }}</span>
         </label>
       </div>
-      <p aria-live="polite">{{ previews[selected][2] }}</p>
     </section>
   </main>
 </template>
