@@ -6,8 +6,8 @@ const download = `https://github.com/deweyou/dewspace/releases/download/v${versi
 const previews = [
   ["search", t("应用搜索", "Apps"), t("搜索 Safari 浏览器", "Search for Safari")],
   ["translate", t("翻译", "Translate"), t("Good morning 译为早上好", "早上好 translates to Good morning")],
-  ["calculate", t("计算器", "Calculator"), t("开发版预览 · 200 的 15% 是 30", "Development preview · 15% of 200 is 30")],
-  ["time", t("时区转换", "Time zones"), t("开发版预览 · 北京时间转纽约时间", "Development preview · Beijing to New York time")],
+  ["calculate", t("计算器", "Calculator"), t("200 的 15% 是 30", "15% of 200 is 30")],
+  ["time", t("时区转换", "Time zones"), t("北京时间转纽约时间", "Beijing to New York time")],
 ];
 const selected = ref(1);
 const motionAllowed = ref(false);

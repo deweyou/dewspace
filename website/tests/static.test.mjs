@@ -15,7 +15,7 @@ for (const [prefix, lang] of [["", "zh-Hans"], ["/en", "en"]]) {
       }
       if (path === "/") {
         assert.doesNotMatch(html, /<kbd|<p aria-live/);
-        assert.doesNotMatch(html, /preview-note|icon playback|Dev build/);
+        assert.doesNotMatch(html, /preview-note|icon playback|Dev build|开发版|Development preview/);
         assert.ok(html.includes(prefix ? "Always within reach." : "常用的，都在手边。"));
         assert.ok(html.includes(prefix ? "Less switching. More focus." : "减少来回切换，专注手头的事。"));
         const { version, build } = content.releases[0];
