@@ -32,7 +32,7 @@ watch([selected, motionAllowed, hovered, hidden], (_, __, onCleanup) => {
   if (!motionAllowed.value || hovered.value || hidden.value) return;
   const timer = window.setTimeout(() => {
     selected.value = (selected.value + 1) % previews.length;
-  }, 4000);
+  }, 3000);
   onCleanup(() => window.clearTimeout(timer));
 });
 const switcher = useTemplateRef<HTMLDivElement>("switcher");
