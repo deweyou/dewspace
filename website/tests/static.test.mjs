@@ -15,7 +15,7 @@ for (const [prefix, lang] of [["", "zh-Hans"], ["/en", "en"]]) {
       }
       if (path === "/") {
         assert.doesNotMatch(html, /<kbd|<p aria-live/);
-        assert.match(html, /class="icon playback"/);
+        assert.doesNotMatch(html, /preview-note|icon playback|Dev build/);
         assert.ok(html.includes(prefix ? "One search away" : "想找的，一搜即达"));
         const { version, build } = content.releases[0];
         for (const ext of ["dmg", "zip"]) {

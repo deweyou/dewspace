@@ -10,14 +10,13 @@ const previews = [
   ["time", t("时区转换", "Time zones"), t("开发版预览 · 北京时间转纽约时间", "Development preview · Beijing to New York time")],
 ];
 const selected = ref(1);
-const playing = ref(false);
+const motionAllowed = ref(false);
 const hovered = ref(false);
 const hidden = ref(false);
-const playbackLabel = computed(() => playing.value ? t("暂停轮播", "Pause slideshow") : t("播放轮播", "Play slideshow"));
 
 onMounted(() => {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  const syncMotion = () => { playing.value = !motion.matches; };
+  const syncMotion = () => { motionAllowed.value = !motion.matches; };
   const syncVisibility = () => { hidden.value = document.hidden; };
   syncMotion();
   syncVisibility();
@@ -29,12 +28,12 @@ onMounted(() => {
   });
 });
 
-watchEffect(onCleanup => {
-  if (!playing.value || hovered.value || hidden.value) return;
-  const timer = window.setInterval(() => {
+watch([selected, motionAllowed, hovered, hidden], (_, __, onCleanup) => {
+  if (!motionAllowed.value || hovered.value || hidden.value) return;
+  const timer = window.setTimeout(() => {
     selected.value = (selected.value + 1) % previews.length;
   }, 5000);
-  onCleanup(() => window.clearInterval(timer));
+  onCleanup(() => window.clearTimeout(timer));
 });
 const menu = ref<HTMLDivElement>();
 </script>
@@ -65,24 +64,16 @@ const menu = ref<HTMLDivElement>();
       <small>v{{ version }} · {{ t('Apple 芯片 · macOS 26 或更高版本', 'Apple silicon · macOS 26 or later') }}</small>
     </section>
     <section class="demo" :aria-label="t('界面预览', 'Preview')">
-      <div class="scene" @mouseenter="hovered = true" @mouseleave="hovered = false">
+      <div class="scene" @pointerenter="hovered = $event.pointerType === 'mouse'" @pointerleave="hovered = false">
         <div v-for="([key, , alt], index) in previews" :key="key" class="launcher"
           :class="key" :aria-hidden="index !== selected">
-          <span v-if="key === 'time' || key === 'calculate'" class="preview-note">{{ t('开发版', 'Dev build') }}</span>
           <img v-for="suffix in ['', '-dark']" :key="suffix" :class="suffix ? 'dark' : 'light'"
             :src="`/images/${key}-${en ? 'en' : 'zh'}${suffix}.png`" :alt="alt">
         </div>
       </div>
       <div class="switcher" role="group" :aria-label="t('选择示例', 'Choose a preview')">
-        <button class="icon playback" :title="playbackLabel" :aria-label="playbackLabel" @click="playing = !playing">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path v-if="playing" d="M8 5v14M16 5v14" stroke-width="3"/>
-            <path v-else d="M6 4l13 8-13 8Z"/>
-          </svg>
-        </button>
         <label v-for="([key, label], index) in previews" :key="key">
-          <input v-model="selected" type="radio" name="preview" :value="index"
-            @focus="playing = false" @click="playing = false" @change="playing = false">
+          <input v-model="selected" type="radio" name="preview" :value="index">
           <span>{{ label }}</span>
         </label>
       </div>
