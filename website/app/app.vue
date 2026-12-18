@@ -35,7 +35,13 @@ useHead(() => ({
 
 <template>
   <header>
-    <NuxtLink class="brand" :to="local('/')"><img src="/mark.svg" alt="">DewSpace</NuxtLink>
+    <NuxtLink class="brand" :to="local('/')">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="/mark.svg">
+        <img src="/mark.svg#brand" alt="">
+      </picture>
+      <span class="wordmark" role="img" aria-label="DewSpace"></span>
+    </NuxtLink>
     <nav>
       <NuxtLink v-for="[url, name] in links" :key="url" :to="local(url)">{{ name }}</NuxtLink>
       <div class="preferences">

@@ -10,6 +10,10 @@ for (const [prefix, lang] of [["", "zh-Hans"], ["/en", "en"]]) {
       const html = readFileSync(root + prefix + path + "index.html", "utf8");
       assert.ok(html.includes(`lang="${lang}"`));
       assert.match(html, /<h1[ >]/);
+      assert.match(html, /prefers-reduced-motion: reduce/);
+      assert.ok(html.includes('/mark.svg#brand'));
+      assert.ok(html.includes('aria-label="DewSpace"'));
+      assert.ok(existsSync(root + "/wordmark.svg"));
       for (const [, url] of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
         assert.ok(existsSync(root + url.split(/[?#]/)[0] + (url.endsWith("/") ? "index.html" : "")), url);
       }
