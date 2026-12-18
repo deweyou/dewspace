@@ -1,15 +1,29 @@
 import Foundation
 
 public enum Calculator {
+  private static let symbols = [
+    ("×", "*"), ("÷", "/"), ("−", "-"), ("乘以", "*"), ("除以", "/"),
+    ("加上", "+"), ("减去", "-"), ("加", "+"), ("减", "-"), ("乘", "*"),
+    ("除", "/"), ("取余", "mod"), ("度", "°"), ("阶乘", "!"), ("圆周率", "π"),
+  ]
+
   public static func result(for query: String) -> String? {
     // Keep parsing and recursion bounded while typing or pasting into the launcher.
-    guard query.utf8.count <= 512, query.contains(where: \.isNumber) else { return nil }
-    let input = query.folding(options: .widthInsensitive, locale: nil)
-      .replacingOccurrences(of: "×", with: "*")
-      .replacingOccurrences(of: "÷", with: "/")
-      .replacingOccurrences(of: "−", with: "-")
+    guard query.utf8.count <= 512 else { return nil }
+    var input = query.folding(options: .widthInsensitive, locale: nil).lowercased()
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard input.contains(where: \.isNumber) || input.contains("π") || input.contains("圆周率")
+      || input.contains("(") || input.contains(where: { "+-*/^".contains($0) })
+    else { return nil }
+    for (word, symbol) in symbols where input.contains(word) {
+      input = input.replacingOccurrences(of: word, with: symbol)
+    }
+    if input.contains("次方") {
+      input = input.replacingOccurrences(
+        of: #"的\s*(-?[0-9]+)\s*次方"#, with: "^$1", options: .regularExpression)
+    }
     var parser = Parser(input: input[...])
-    guard var value = parser.expression(), parser.hasOperation else { return nil }
+    guard var value = parser.expression(), parser.hasOperation, !value.isNaN else { return nil }
     _ = parser.take("=")
     guard parser.input.isEmpty else { return nil }
 
@@ -22,48 +36,127 @@ public enum Calculator {
     var input: Substring
     var hasOperation = false
 
-    mutating func take(_ character: Character) -> Bool {
+    mutating func take(_ token: String) -> Bool {
       input = input.drop(while: \.isWhitespace)
-      guard input.first == character else { return false }
-      input.removeFirst()
+      guard input.hasPrefix(token) else { return false }
+      input = input.dropFirst(token.count)
       return true
     }
 
-    mutating func expression(minimumPrecedence: Int = 0, depth: Int = 0) -> Decimal? {
-      guard depth < 64 else { return nil }
-      var left: Decimal
+    mutating func number() -> Decimal? {
+      let literal = input.prefix { $0.isASCII && ($0.isNumber || $0 == ".") }
+      guard literal.contains(where: \.isNumber), literal.count <= 38,
+        literal.filter({ $0 == "." }).count <= 1,
+        let value = Decimal(string: String(literal), locale: Locale(identifier: "en_US_POSIX"))
+      else { return nil }
+      input = input.dropFirst(literal.count)
+      guard input.first == "e" else { return value }
+      input.removeFirst()
+      let negative = input.first == "-"
+      if negative || input.first == "+" { input.removeFirst() }
+      let digits = input.prefix { $0.isASCII && $0.isNumber }
+      guard let exponent = Int(digits), exponent <= 127 else { return nil }
+      input = input.dropFirst(digits.count)
+      hasOperation = true
+      var significand = value
+      var scaled = Decimal()
+      let status = NSDecimalMultiplyByPowerOf10(
+        &scaled, &significand, Int16(negative ? -exponent : exponent), .plain)
+      return status == .noError ? scaled : nil
+    }
+
+    mutating func primary(depth: Int, percentageBase: Decimal? = nil) -> Decimal? {
       if take("-") {
-        guard let value = expression(minimumPrecedence: 3, depth: depth + 1) else { return nil }
-        left = -value
-      } else if take("(") {
-        guard let value = expression(depth: depth + 1), take(")") else { return nil }
-        left = value
-      } else {
-        let literal = input.prefix { $0.isASCII && ($0.isNumber || $0 == ".") }
-        guard literal.contains(where: \.isNumber), literal.count <= 38,
-          literal.filter({ $0 == "." }).count <= 1,
-          let value = Decimal(string: String(literal), locale: Locale(identifier: "en_US_POSIX"))
+        guard let value = expression(
+          minimumPrecedence: 3, depth: depth + 1, percentageBase: percentageBase)
         else { return nil }
-        input = input.dropFirst(literal.count)
-        left = value
+        return -value
+      }
+      if take("(") {
+        guard let value = expression(depth: depth + 1), take(")") else { return nil }
+        return value
+      }
+      if take("π") {
+        hasOperation = true
+        return .pi
+      }
+      if take("pi") { return .pi }
+      if take("e") { return Decimal(string: "2.7182818284590452353602874713526625") }
+      if take("√") {
+        hasOperation = true
+        guard depth < 63, let argument = primary(depth: depth + 1) else { return nil }
+        return evaluate("sqrt", argument)
+      }
+      if input.first?.isLetter == true {
+        let name = input.prefix { $0.isLetter || $0.isNumber }
+        input = input.dropFirst(name.count)
+        guard take("("), let argument = expression(depth: depth + 1), take(")") else { return nil }
+        hasOperation = true
+        return evaluate(String(name), argument)
+      }
+      return number()
+    }
+
+    func evaluate(_ name: String, _ argument: Decimal) -> Decimal? {
+      guard let x = Double(argument.description), x.isFinite else { return nil }
+      let result: Double
+      switch name {
+      case "sqrt" where x >= 0: result = sqrt(x)
+      case "ln" where x > 0: result = log(x)
+      case "log2" where x > 0: result = log2(x)
+      case "log", "log10": result = log10(x)
+      case "sin": result = sin(x)
+      case "cos": result = cos(x)
+      case "tan" where abs(cos(x)) > 1e-15: result = tan(x)
+      default: return nil
+      }
+      guard result.isFinite else { return nil }
+      // Suppress floating-point residue at multiples of π/2.
+      if ["sin", "cos", "tan"].contains(name), abs(x) > 1, abs(result) < 1e-15 { return 0 }
+      return Decimal(string: String(format: "%.15g", result))
+    }
+
+    mutating func expression(
+      minimumPrecedence: Int = 0, depth: Int = 0, percentageBase: Decimal? = nil
+    ) -> Decimal? {
+      guard depth < 64, var left = primary(depth: depth, percentageBase: percentageBase)
+      else { return nil }
+      if take("!") {
+        guard left >= 0, left <= 34, let n = Int(left.description) else { return nil }
+        left = (1..<(n + 1)).reduce(Decimal(1)) { $0 * Decimal($1) }
+        hasOperation = true
+      }
+      if take("°") {
+        left = left / 180 * .pi
+        hasOperation = true
+      } else if take("%") {
+        left /= 100
+        hasOperation = true
+        input = input.drop(while: \.isWhitespace)
+        // Only a standalone percentage following + or - is relative to the previous value.
+        if let percentageBase, input.first.map({ "+-)=".contains($0) }) ?? true {
+          left *= percentageBase
+        }
       }
 
       while true {
         input = input.drop(while: \.isWhitespace)
-        guard let op = input.first else { return left }
+        guard let first = input.first else { return left }
+        let op = input.hasPrefix("mod") ? "mod" : String(first)
         let precedence: Int
         switch op {
         case "+", "-": precedence = 1
-        case "*", "/": precedence = 2
+        case "*", "/", "mod": precedence = 2
         case "^": precedence = 3
         default: return left
         }
         guard precedence >= minimumPrecedence else { return left }
-        input.removeFirst()
+        input = input.dropFirst(op.count)
         hasOperation = true
         // Powers associate to the right, other operators to the left.
         guard let right = expression(
-          minimumPrecedence: op == "^" ? precedence : precedence + 1, depth: depth + 1)
+          minimumPrecedence: op == "^" ? precedence : precedence + 1, depth: depth + 1,
+          percentageBase: precedence == 1 ? left : nil)
         else { return nil }
         switch op {
         case "+": left += right
@@ -72,6 +165,9 @@ public enum Calculator {
         case "/":
           guard right != 0 else { return nil }
           left /= right
+        case "mod":
+          guard let a = Int(left.description), let b = Int(right.description), b != 0 else { return nil }
+          left = b == -1 ? 0 : Decimal(a % b)
         case "^":
           guard abs(right) <= 1024 else { return nil }
           let exponent = NSDecimalNumber(decimal: right).intValue

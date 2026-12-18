@@ -15,10 +15,39 @@ import Testing
   }
 }
 
+@Test func percentagesAndIntegerOperations() {
+  for (input, expected) in [
+    ("15%", "0.15"), ("200*15%", "30"), ("200+15%", "230"), ("200-15%", "170"),
+    ("200+-15%", "170"), ("200+10%+10%", "242"), ("200+10%*2", "200.2"), ("200/50%", "400"),
+    ("17 mod 5", "2"), ("17 MOD 5 * 2", "4"), ("0!", "1"), ("5!", "120"),
+    ("(2+3)!", "120"), ("2^3!", "64"), ("-3!", "-6"),
+  ] {
+    #expect(Calculator.result(for: input) == expected)
+  }
+}
+
+@Test func scientificAndChineseExpressions() {
+  for (input, expected) in [
+    ("sqrt(144)", "12"), ("√81", "9"), ("√(9+7)", "4"), ("sqrt(0.01)", "0.1"),
+    ("log10(100)", "2"), ("log(1000)", "3"), ("log2(8)", "3"), ("ln(e)", "1"),
+    ("sin(30°)", "0.5"), ("cos(60度)", "0.5"), ("tan(45°)", "1"),
+    ("sin(pi/2)", "1"), ("sin(π)", "0"), ("cos(0)", "1"),
+    ("1.5e3", "1500"), ("1E-3+2e+2", "200.001"), ("1e-10*1e10", "1"),
+    ("100乘以3", "300"), ("（8加2）除以5", "2"), ("10减去3乘2", "4"),
+    ("17取余5", "2"), ("１００乘以１５％", "15"), ("2的3次方", "8"),
+  ] {
+    #expect(Calculator.result(for: input) == expected)
+  }
+  #expect(Calculator.result(for: "π*2")?.hasPrefix("6.28318530717958") == true)
+}
+
 @Test func incompleteAndNonArithmeticQueriesStaySearchable() {
   for input in [
     "", "42", "-42", "3.14", "Safari", "1Password", "127.0.0.1", "/tr 2+2",
     "1+2abc", "(1+2", "1 2+3", "1..2+3", "2+", "1/0", "1/(2-2)", "2^0.5",
+    "e", "pi", "sqrt", "sqrt(-1)", "ln(0)", "log10(-5)", "tan(90°)", "sin()",
+    "(-1)!", "1.5!", "999999!", "3!!", "1 mod 0", "2.5 mod 2", "20%%",
+    "1e", "1e-", "1e999999", "1e-999999", "1e 3", "100乘以", "2的3", "加班",
     "10^999999", String(repeating: "(", count: 5000) + "1+1",
   ] {
     #expect(Calculator.result(for: input) == nil)
@@ -31,7 +60,7 @@ import Testing
   defer { board.releaseGlobally() }
   let launcher = Launcher(pasteboard: board)
   defer { launcher.orderOut(nil) }
-  for input in ["2+3", "2+3*4"] {
+  for input in ["2+3", "2+3*4", "sqrt(144)+17 mod 5"] {
     launcher.field.stringValue = input
     launcher.controlTextDidChange(
       Notification(name: NSControl.textDidChangeNotification, object: launcher.field))
