@@ -49,8 +49,8 @@ const menu = ref<HTMLDivElement>();
       </defs>
     </svg>
     <section class="intro">
-      <h1>{{ t('想找的，一搜即达', 'One search away') }}</h1>
-      <p>{{ t('在 Mac 上打开应用、搜索网页、翻译文字。', 'Open apps, search the web and translate selected text on your Mac.') }}</p>
+      <h1>{{ t('常用的，都在手边。', 'Always within reach.') }}</h1>
+      <p>{{ t('减少来回切换，专注手头的事。', 'Less switching. More focus.') }}</p>
       <button class="download" popovertarget="downloads">
         <svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 1 1 1h14q1 0 1-1v-4"/></svg>
         {{ t('下载 Mac 版', 'Download for Mac') }}
