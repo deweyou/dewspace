@@ -40,9 +40,14 @@ public enum Calculator {
     _ = parser.take("=")
     guard parser.input.isEmpty else { return nil }
 
+    // Leading fractional zeros should not consume the 15-digit precision budget.
+    let magnitude = value.magnitude.description
+    let zeros = magnitude.hasPrefix("0.") ? magnitude.dropFirst(2).prefix { $0 == "0" }.count : 0
+    let scale = 15 + zeros
+    guard value.exponent < -scale else { return value.description }
     var rounded = Decimal()
-    NSDecimalRound(&rounded, &value, 15, .plain)
-    return rounded == 0 && value != 0 ? value.description : rounded.description
+    NSDecimalRound(&rounded, &value, scale, .plain)
+    return rounded.description
   }
 
   private struct Parser {
