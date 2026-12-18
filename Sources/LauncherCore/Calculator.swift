@@ -7,6 +7,12 @@ public enum Calculator {
     ("除", "/"), ("取余", "mod"), ("度", "°"), ("阶乘", "!"), ("圆周率", "π"),
   ]
 
+  private static let englishOperators = [
+    ("plus", "+"), ("minus", "-"), ("times", "*"), ("multiplied by", "*"),
+    ("divided by", "/"), ("to the power of", "^"), ("square root of", "√"),
+    ("percent", "%"),
+  ]
+
   public static func result(for query: String) -> String? {
     // Keep parsing and recursion bounded while typing or pasting into the launcher.
     guard query.utf8.count <= 512 else { return nil }
@@ -17,6 +23,13 @@ public enum Calculator {
     else { return nil }
     for (word, symbol) in symbols where input.contains(word) {
       input = input.replacingOccurrences(of: word, with: symbol)
+    }
+    if input.contains(where: \.isWhitespace) {
+      input = input.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+      for (phrase, symbol) in englishOperators where input.contains(phrase) {
+        input = input.replacingOccurrences(
+          of: #"\b"# + phrase + #"\b"#, with: symbol, options: .regularExpression)
+      }
     }
     if input.contains("次方") {
       input = input.replacingOccurrences(
@@ -121,6 +134,16 @@ public enum Calculator {
     ) -> Decimal? {
       guard depth < 64, var left = primary(depth: depth, percentageBase: percentageBase)
       else { return nil }
+      if take("的") {
+        if take("平方根") {
+          guard let root = evaluate("sqrt", left) else { return nil }
+          left = root
+        } else {
+          guard let percent = number(), take("%") else { return nil }
+          left *= percent / 100
+        }
+        hasOperation = true
+      }
       if take("!") {
         guard left >= 0, left <= 34, let n = Int(left.description) else { return nil }
         left = (1..<(n + 1)).reduce(Decimal(1)) { $0 * Decimal($1) }
@@ -133,8 +156,11 @@ public enum Calculator {
         left /= 100
         hasOperation = true
         input = input.drop(while: \.isWhitespace)
-        // Only a standalone percentage following + or - is relative to the previous value.
-        if let percentageBase, input.first.map({ "+-)=".contains($0) }) ?? true {
+        if take("of") {
+          guard let base = expression(minimumPrecedence: 3, depth: depth + 1) else { return nil }
+          left *= base
+        } else if let percentageBase, input.first.map({ "+-)=".contains($0) }) ?? true {
+          // A standalone percentage following + or - is relative to the previous value.
           left *= percentageBase
         }
       }

@@ -41,6 +41,26 @@ import Testing
   #expect(Calculator.result(for: "π*2")?.hasPrefix("6.28318530717958") == true)
 }
 
+@Test func chineseAndEnglishArithmeticAgree() {
+  for (chinese, english, expected) in [
+    ("100加20", "100 plus 20", "120"),
+    ("100减20", "100 minus 20", "80"),
+    ("100乘以3", "100 times 3", "300"),
+    ("100除以5", "100 divided by 5", "20"),
+    ("2的3次方", "2 to the power of 3", "8"),
+    ("100的平方根", "square root of 100", "10"),
+    ("200的15%", "15% of 200", "30"),
+    ("200 的 12.5％", "12.5 percent of 200", "25"),
+    ("(80加20)的平方根", "Square Root Of (80 PLUS 20)", "10"),
+    ("2加3乘以4", "2 plus 3 multiplied by 4", "14"),
+    ("10加200的15%", "10 plus 15% of 200", "40"),
+    ("2的-3次方", "2  to the power of  -3", "0.125"),
+  ] {
+    #expect(Calculator.result(for: chinese) == expected)
+    #expect(Calculator.result(for: english) == expected)
+  }
+}
+
 @Test func incompleteAndNonArithmeticQueriesStaySearchable() {
   for input in [
     "", "42", "-42", "3.14", "Safari", "1Password", "127.0.0.1", "/tr 2+2",
@@ -48,6 +68,8 @@ import Testing
     "e", "pi", "sqrt", "sqrt(-1)", "ln(0)", "log10(-5)", "tan(90°)", "sin()",
     "(-1)!", "1.5!", "999999!", "3!!", "1 mod 0", "2.5 mod 2", "20%%",
     "1e", "1e-", "1e999999", "1e-999999", "1e 3", "100乘以", "2的3", "加班",
+    "OnePlus 12", "iPhone 15 Plus", "1 plus", "100 divided", "2 to the power",
+    "15% of", "15 of 200", "square root of", "200的15", "100的平方", "200的%",
     "10^999999", String(repeating: "(", count: 5000) + "1+1",
   ] {
     #expect(Calculator.result(for: input) == nil)
