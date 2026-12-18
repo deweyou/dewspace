@@ -1,0 +1,5 @@
+{
+  "name": "dewspace",
+  "compatibility_date": "2026-11-24",
+  "assets": { "directory": "./.output/public" }
+}

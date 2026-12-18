@@ -138,3 +138,17 @@ make run
 ```
 
 `make run` 启动 DewSpace Dev。开发版与正式版分别保存设置、别名和历史记录。打包和发布步骤见[发布指南](docs/release.md)。
+
+### 官网
+
+官网使用 Nuxt 生成静态页面。安装 Node.js 24 后，在仓库根目录运行以下命令。
+
+```sh
+cd website
+npm ci
+npm run generate
+npm test
+npm run preview
+```
+
+打开 [本地预览](http://127.0.0.1:4381/)。中英文手册和更新日志分别取自两份 README 和 `CHANGELOG.md`。修改后重新生成，静态文件输出到 `website/.output/public`。

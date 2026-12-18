@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" preserveAspectRatio="xMidYMid slice">
+  <style>
+    @media (max-aspect-ratio: 3/2) {
+      .sun { transform: translate(-122px, -62px) scale(.7); transform-origin: 1002px 138px; }
+      .birds { transform: translate(168px, -35px); }
+    }
+  </style>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#9cc6f5"/><stop offset=".46" stop-color="#dfd9fb"/><stop offset=".72" stop-color="#ffe5d7"/>
+    </linearGradient>
+    <radialGradient id="glow"><stop stop-color="#fff3ce"/><stop offset="1" stop-color="#ffd3de" stop-opacity="0"/></radialGradient>
+    <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#ffdcd9"/><stop offset="1" stop-color="#9198de"/></linearGradient>
+    <linearGradient id="ridge" x2="0" y2="1"><stop stop-color="#7a85c6"/><stop offset="1" stop-color="#b8b4eb"/></linearGradient>
+    <filter id="grain"><feTurbulence baseFrequency=".54" numOctaves="3" stitchTiles="stitch"/></filter>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H1200V540H0Z"/>
+  <circle cx="1002" cy="138" r="400" fill="url(#glow)"/>
+  <circle class="sun" cx="1002" cy="138" r="55" fill="#fff7dc"/>
+  <path fill="#b1afe1" d="M0 205Q140 186 290 285T650 340Q860 335 998 264T1200 236V404H0Z"/>
+  <path fill="url(#ridge)" d="M0 142C139 132 238 327 544 366L791 375C976 325 1022 295 1200 260V413H0Z"/>
+  <path fill="url(#lake)" d="M0 389H1200V540H0Z"/>
+  <path fill="#626fb2" d="M0 226C172 245 175 349 521 391L0 409ZM1200 281Q1026 311 972 351T748 393L1200 409Z"/>
+  <path fill="#465796" d="M0 307C184 312 229 420 445 425L0 452ZM1200 367Q1096 364 1021 404T773 446L1200 468Z"/>
+  <path fill="#293f79" d="M0 365C140 426 254 432 335 478S493 510 660 540H0ZM1200 411C1056 491 957 458 872 508L744 540H1200Z"/>
+  <path stroke="#ffe6da" opacity=".6" stroke-linecap="round" d="M492 417h216m-173 16h58m8 35h108m-44 8h42m-211 12h99"/>
+  <path class="birds" fill="none" stroke="#53659a" stroke-width="2.4" stroke-linecap="round" d="M144 101q9 0 15 7 4-9 14-11m-55 31q6 0 10 4 3-6 9-7m68-50q6 0 10 5 4-7 10-7"/>
+  <path filter="url(#grain)" opacity=".12" d="M0 0H1200V540H0Z"/>
+</svg>

@@ -1,0 +1,17 @@
+{
+  "name": "dewspace-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "python3 -m http.server 4381 --bind 127.0.0.1 --directory .output/public",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "markdown-it": "^14.1.0",
+    "nuxt": "4.7.1",
+    "vue": "^3.5.0",
+    "vue-router": "^5.5.3"
+  }
+}

@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import test from "node:test";
+import { content } from "../content.mjs";
+
+const root = ".output/public";
+for (const [prefix, lang] of [["", "zh-Hans"], ["/en", "en"]]) {
+  test(`${lang} pages and local assets are available without JavaScript`, () => {
+    for (const path of ["/", "/guide/", "/changelog/", "/privacy/"]) {
+      const html = readFileSync(root + prefix + path + "index.html", "utf8");
+      assert.ok(html.includes(`lang="${lang}"`));
+      assert.match(html, /<h1[ >]/);
+      for (const [, url] of html.matchAll(/(?:href|src)="(\/[^"]*)"/g)) {
+        assert.ok(existsSync(root + url.split("?")[0] + (url.endsWith("/") ? "index.html" : "")), url);
+      }
+      if (path === "/") {
+        const { version, build } = content.releases[0];
+        for (const ext of ["dmg", "zip"]) {
+          assert.ok(html.includes(`/releases/download/v${version}/DewSpace-${version}-${build}-arm64.${ext}`));
+        }
+        for (const mode of ["search", "calculate", "time"]) {
+          assert.ok(existsSync(`${root}/images/${mode}-${prefix ? "en" : "zh"}.png`));
+        }
+      } else if (path === "/guide/") {
+        assert.match(html, /Frankfurter/);
+        assert.ok(html.includes(prefix ? "Getting started" : "第一次使用"));
+        assert.doesNotMatch(html, /make run/);
+      } else if (path === "/changelog/") {
+        assert.ok(html.includes(content.releases[0].version));
+        assert.doesNotMatch(html, /Unreleased/);
+      }
+    }
+  });
+}

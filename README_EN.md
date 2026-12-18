@@ -138,3 +138,17 @@ make run
 ```
 
 `make run` launches DewSpace Dev. It keeps settings, aliases and history separate from the release build. See the [release guide](docs/release.md) for packaging and distribution.
+
+### Website
+
+The website uses Nuxt to generate static pages. Install Node.js 24 and run these commands from the repository root.
+
+```sh
+cd website
+npm ci
+npm run generate
+npm test
+npm run preview
+```
+
+Open the [local preview](http://127.0.0.1:4381/). The guides and changelogs come from the two README files and `CHANGELOG.md`. Regenerate after edits. The static output is in `website/.output/public`.
