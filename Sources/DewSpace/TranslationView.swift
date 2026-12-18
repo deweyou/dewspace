@@ -15,22 +15,27 @@ struct TranslationBadge: View {
 struct TranslateButton: View {
   var language: AppLanguage
   let submit: () -> Void
+  @State private var hovered = false
 
   var body: some View {
+    let key = RoundedRectangle(cornerRadius: 6)
+    let tint = hovered ? Color.accentColor : Color.primary
     Button(action: submit) {
       HStack(spacing: 5) {
-        Text(language.text("Translate"))
         Image(systemName: "return")
+        Text(language.text("Translate"))
       }
-      .font(.system(size: 13))
-      .foregroundStyle(.secondary)
+      .font(.system(size: 13, weight: .medium))
+      .foregroundStyle(tint.opacity(hovered ? 1 : 0.75))
       .padding(.horizontal, 8)
       .frame(height: 24)
-      .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
+      .background(tint.opacity(0.1), in: key)
+      .overlay(key.strokeBorder(tint.opacity(hovered ? 0.5 : 0.25), lineWidth: 0.5))
       .fixedSize()
     }
     .buttonStyle(.plain)
     .focusable(false)
+    .onHover { hovered = $0 }
     .accessibilityLabel(language.text("Translate"))
   }
 }
